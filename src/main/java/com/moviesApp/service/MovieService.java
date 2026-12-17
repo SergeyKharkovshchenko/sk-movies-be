@@ -32,6 +32,24 @@ public class MovieService {
         return neo4j.queryList(query, Map.of("title", title.trim()), r -> r.asMap());
     }
 
+    /**
+     * Three movies outside {@code movieIds} whose genres are the most common among those movies.
+     * Ratings can't be used here: hardly any movie outside the reviewed ones has one.
+     */
+    public List<Map<String, Object>> recommendByGenre(List<String> movieIds) {
+        String query = "MATCH (l:Movie)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g:Genre) " +
+                "WHERE l.movieId IN $movieIds " +
+                "WITH g, count(DISTINCT l) AS weight " +
+                "MATCH (m:Movie)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g) " +
+                "WHERE NOT m.movieId IN $movieIds " +
+                "WITH DISTINCT m, g, weight " +
+                "WITH m, sum(weight) AS score " +
+                "ORDER BY score DESC, m.movieTitle LIMIT 3 " +
+                "RETURN m.movieId AS movieId, m.movieTitle AS movieTitle";
+
+        return neo4j.queryList(query, Map.of("movieIds", movieIds), r -> r.asMap());
+    }
+
     /** Returns up to {@code limit} movies; the limit is clamped to 1..{@link #MAX_LIMIT}. */
     public List<Movie> getAllMovies(int limit) {
         int effectiveLimit = Math.max(1, Math.min(limit, MAX_LIMIT));

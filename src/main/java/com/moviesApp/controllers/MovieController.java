@@ -1,5 +1,6 @@
 package com.moviesApp.controllers;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,11 @@ public class MovieController {
             @RequestParam(defaultValue = "" + MovieService.DEFAULT_LIMIT) int limit) {
         Iterable<Movie> movies = movieService.getAllMovies(limit);
         return ResponseEntity.ok(movies);
+    }
+
+    @GetMapping("/movies/recommended")
+    public ResponseEntity<Iterable<Map<String, Object>>> recommendedMovies(@RequestParam List<String> movieIds) {
+        return ResponseEntity.ok(movieService.recommendByGenre(movieIds));
     }
 
     @GetMapping("/movies/search")
