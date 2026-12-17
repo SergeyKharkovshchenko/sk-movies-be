@@ -1,5 +1,7 @@
 package com.moviesApp.controllers;
 
+import java.util.Map;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -21,6 +23,11 @@ public class MovieController {
             @RequestParam(defaultValue = "" + MovieService.DEFAULT_LIMIT) int limit) {
         Iterable<Movie> movies = movieService.getAllMovies(limit);
         return ResponseEntity.ok(movies);
+    }
+
+    @GetMapping("/movies/search")
+    public ResponseEntity<Iterable<Map<String, Object>>> searchMovies(@RequestParam String title) {
+        return ResponseEntity.ok(movieService.searchByTitle(title));
     }
 
 }

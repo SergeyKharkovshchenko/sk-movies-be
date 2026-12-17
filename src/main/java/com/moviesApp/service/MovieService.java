@@ -23,6 +23,15 @@ public class MovieService {
         return getAllMovies(DEFAULT_LIMIT);
     }
 
+    /** Movies whose title contains {@code title}, with or without reviews. */
+    public List<Map<String, Object>> searchByTitle(String title) {
+        String query = "MATCH (m:Movie) WHERE toLower(m.movieTitle) CONTAINS toLower($title) " +
+                "RETURN m.movieId AS movieId, m.movieTitle AS movieTitle " +
+                "ORDER BY movieTitle LIMIT 10";
+
+        return neo4j.queryList(query, Map.of("title", title.trim()), r -> r.asMap());
+    }
+
     /** Returns up to {@code limit} movies; the limit is clamped to 1..{@link #MAX_LIMIT}. */
     public List<Movie> getAllMovies(int limit) {
         int effectiveLimit = Math.max(1, Math.min(limit, MAX_LIMIT));

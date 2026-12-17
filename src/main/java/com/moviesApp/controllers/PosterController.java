@@ -18,6 +18,11 @@ public class PosterController {
         this.posterEmbeddingService = posterEmbeddingService;
     }
 
+    @GetMapping("/posters")
+    public ResponseEntity<?> getSavedPosters() {
+        return ResponseEntity.ok(posterEmbeddingService.getSavedPosters());
+    }
+
     @GetMapping("/poster/{movieId}")
     public ResponseEntity<Map<String, Object>> getPoster(@PathVariable String movieId) {
         Map<String, Object> result = posterEmbeddingService.getPosterInfo(movieId);

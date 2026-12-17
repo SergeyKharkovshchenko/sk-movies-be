@@ -159,6 +159,10 @@ public class PosterEmbeddingService {
         return embedding;
     }
 
+    public List<MoviePosterEmbeddingRepository.SavedPoster> getSavedPosters() {
+        return repository.findSavedPosters();
+    }
+
     public Map<String, Object> getPosterInfo(String movieId) {
         return repository.findById(movieId)
                 .filter(r -> r.getImageBase64() != null)
