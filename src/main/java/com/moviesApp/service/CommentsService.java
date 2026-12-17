@@ -19,18 +19,18 @@ public class CommentsService {
     }
 
     public List<Comment> getCommentsByMovieId(String movieId) {
-        String query = "MATCH (m:Movie {movieId:'" + movieId
-                + "'})-[:MOVIES]->(rv:Review)<-[r1]-(ur:UserReview) RETURN rv, m, ur  LIMIT 20";
+        String query = "MATCH (m:Movie {movieId: $movieId})-[:MOVIES]->(rv:Review)<-[r1]-(ur:UserReview) "
+                + "RETURN rv, m, ur LIMIT 20";
 
         return neo4j.queryList(
                 query,
-                Map.of(),
+                Map.of("movieId", movieId),
                 r -> {
                     Node commentNode = r.get("rv").asNode();
                     Node movieNode = r.get("m").asNode();
                     Node userReviewNode = r.get("ur").asNode();
                     Comment comment = new Comment();
-                    comment.setId(commentNode.get("id").asString());
+                    comment.setId(commentNode.get("reviewId").asString());
                     comment.setUserId(userReviewNode.get(":START_ID(User)").asString());
                     // comment.setMovieId(commentNode.get("Movie_id").asString());
                     comment.setMovieTitle(movieNode.get("movieTitle").asString());
@@ -45,20 +45,19 @@ public class CommentsService {
 
     public List<Comment> getCommentsByUserId(String userId) {
 
-        String query = "MATCH (m:Movie)<-[REVIEWED_FROM_CSV]-(rv:Review)-[`USERS_NEO4J.CSV`]->(u:User ) " +
-                "WHERE u.userId = '" + userId + "' " +
-                "RETURN m, rv " +
+        String query = "MATCH (m:Movie)<-[:MOVIES]-(rv:Review)-[:`USERS_NEO4J.CSV`]->(u:User {userId: $userId}) " +
+                "RETURN m, rv, u.userId AS userId " +
                 "LIMIT 20";
 
         return neo4j.queryList(
                 query,
-                Map.of(),
+                Map.of("userId", userId),
                 r -> {
                     Node commentNode = r.get("rv").asNode();
                     Node movieNode = r.get("m").asNode();
                     Comment comment = new Comment();
-                    comment.setId(commentNode.get("id").asString());
-                    comment.setUserId(commentNode.get("UserId").asString());
+                    comment.setId(commentNode.get("reviewId").asString());
+                    comment.setUserId(r.get("userId").asString());
                     comment.setMovieId(movieNode.get("movieId").asString());
                     comment.setMovieTitle(movieNode.get("movieTitle").asString());
                     comment.setIsSpoiler(commentNode.get("isSpoiler").asBoolean());
