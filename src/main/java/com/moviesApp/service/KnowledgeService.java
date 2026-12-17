@@ -1704,6 +1704,14 @@ public class KnowledgeService {
             if (block instanceof String b) contextText = b + "\n\n" + contextText;
         }
 
+        // IRIs set in the graph editor tell the model what an entity is, and which names are the same thing.
+        String iriBlock = iriBlock(label, graphContext, seedNodes);
+        String iriHandling = iriBlock.isEmpty() ? "" :
+                "The ENTITY IRIS section gives each entity's identifier. Treat it as authoritative: names with " +
+                "the same IRI are the same real-world thing, so combine their facts; an IRI also tells which " +
+                "sense of an ambiguous name is meant. ";
+        contextText = contextText + iriBlock;
+
         // Relationships whose predicate is prefixed POSSIBLE_ (e.g. POSSIBLE_CAUSED, POSSIBLE_REASON_FOR)
         // are inferred connections the extractor reasoned out, not sentences taken verbatim from the
         // source. Both modes are told how to handle that distinction — strict mode may state them but
@@ -1725,6 +1733,14 @@ public class KnowledgeService {
                   "remaining context only for supporting detail. "
                 : "";
 
+        String reasoningHandling =
+                "\n\n=== REPLY FORMAT ===\n" +
+                "Write the answer, then always finish with <reasoning></reasoning> tags.\n" +
+                "If you combined two or more facts, inferred, compared or counted, put 2 to 5 short bullet points " +
+                "inside, naming the facts used and what follows from them. Example: 'Does A contain C?' answered " +
+                "from 'A CONTAINS B' and 'B IS_A C' needs both facts listed.\n" +
+                "If one single fact states the answer, or it cannot be answered, put only NONE inside.";
+
         // strict=true: model must answer only from context, no pre-training knowledge allowed.
         // strict=false (default): model may supplement with general knowledge when context is thin.
         String systemPrompt = strict
@@ -1741,14 +1757,15 @@ public class KnowledgeService {
                   "(e.g. the dishes you counted) so the result can be checked. Answer in plain sentences " +
                   "or a short list, never by copying raw rows. " + queryResultHandling +
                   "If the answer cannot be found in or computed from the context, output exactly this and " +
-                  "nothing else: 'Not in knowledge base.' " + possibleRelHandling + "\n\nContext:\n" + contextText
+                  "nothing else: 'Not in knowledge base.' " + iriHandling + possibleRelHandling +
+                  "\n\nContext:\n" + contextText + reasoningHandling
                 : "You are a knowledgeable assistant. Use the following knowledge graph context to answer accurately. " +
                   "If the answer is not in the context, say so honestly. " + queryResultHandling +
                   "You may also go beyond what's directly stated and reason out likely reasons, causes, or " +
                   "consequences that the context strongly implies but doesn't say outright — as long as you " +
                   "clearly label any such reasoning as a possible/inferred conclusion, separate from stated facts, " +
-                  "the same way you would label a POSSIBLE_ relationship. " + possibleRelHandling +
-                  "\n\nContext:\n" + contextText;
+                  "the same way you would label a POSSIBLE_ relationship. " + iriHandling + possibleRelHandling +
+                  "\n\nContext:\n" + contextText + reasoningHandling;
 
         // strict mode's whole point is deterministic, context-only output -- a non-zero
         // temperature works against that (sampling randomness can still vary phrasing, or in
@@ -1761,10 +1778,11 @@ public class KnowledgeService {
 
         OpenAiService.ChatResult answerResult = openAi.chatDesignWithUsage(
                 effectiveTemperature,
-                maxTokens > 0 ? maxTokens : 800,
+                (maxTokens > 0 ? maxTokens : 800) + REASONING_TOKENS,
                 messages
         );
-        String answer = answerResult.content();
+        String[] reply = KgEditRules.splitReasoning(answerResult.content());
+        String answer = reply[0];
 
         tokenUsage.add(Map.of(
                 "step", "answer generation",
@@ -1775,6 +1793,7 @@ public class KnowledgeService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("answer",       answer);
+        if (!reply[1].isEmpty()) result.put("reasoning", reply[1]);
         result.put("label",        label);
         result.put("question",     question);
         result.put("graphContext", graphContext);
@@ -1812,6 +1831,44 @@ public class KnowledgeService {
                 "text2cypher",     text2cypherResult != null
         ));
         return result;
+    }
+
+    /** Extra answer budget, so the reasoning summary doesn't eat into the answer itself. */
+    private static final int REASONING_TOKENS = 300;
+
+    /**
+     * The IRIs of the entities in play, plus the facts of other entities sharing one of those IRIs
+     * (they are the same thing under another name); "" when none has an IRI.
+     */
+    private String iriBlock(String label, List<Map<String, Object>> graphContext, List<String> seedNodes) {
+        Set<String> names = new LinkedHashSet<>(seedNodes);
+        for (Map<String, Object> e : graphContext) {
+            if (e.get("node") != null) names.add(String.valueOf(e.get("node")));
+            if (e.get("neighbor") != null) names.add(String.valueOf(e.get("neighbor")));
+        }
+        if (names.isEmpty()) return "";
+        Map<String, Object> params = Map.of("l", label, "names", List.copyOf(names));
+        StringBuilder sb = new StringBuilder();
+        try (Session session = driver.session()) { // Neo4j
+            session.run(
+                    "MATCH (n:KGNode {sourceLabel: $l}) WHERE n.name IN $names AND n.iri IS NOT NULL " +
+                    "MATCH (same:KGNode {sourceLabel: $l, iri: n.iri}) " +
+                    "RETURN DISTINCT same.name AS name, same.iri AS iri ORDER BY iri, name LIMIT 60", params
+            ).forEachRemaining(r -> sb.append("- ").append(r.get("name").asString())
+                    .append(": <").append(r.get("iri").asString()).append(">\n"));
+            if (sb.isEmpty()) return "";
+            session.run(
+                    "MATCH (n:KGNode {sourceLabel: $l}) WHERE n.name IN $names AND n.iri IS NOT NULL " +
+                    "MATCH (same:KGNode {sourceLabel: $l, iri: n.iri})-[r]-(:KGNode {sourceLabel: $l}) " +
+                    "WHERE NOT same.name IN $names AND type(r) <> 'HAS_CHUNK' " +
+                    "RETURN DISTINCT startNode(r).name AS s, type(r) AS t, endNode(r).name AS o LIMIT 30", params
+            ).forEachRemaining(r -> sb.append("- ").append(r.get("s").asString()).append(' ')
+                    .append(r.get("t").asString()).append(' ').append(r.get("o").asString()).append('\n'));
+        } catch (Exception e) {
+            log.warn("IRI lookup failed: {}", e.getMessage());
+            return "";
+        }
+        return "\n=== ENTITY IRIS ===\n" + sb;
     }
 
     // ── Text-to-Cypher ────────────────────────────────────────────────────────
@@ -2855,7 +2912,7 @@ public class KnowledgeService {
     }
 
     private static final Set<String> HIDDEN_PROPS = Stream.concat(GraphShape.HIDDEN_PROPS.stream(),
-            Stream.of("name", "text", "description")).collect(Collectors.toUnmodifiableSet());
+            Stream.of("name", "text", "description", "iri")).collect(Collectors.toUnmodifiableSet());
 
     /** "k=v, k=v" of a node's own data properties (internal bookkeeping and long text left out); "" if none. */
     static String formatProps(Map<String, Object> props) {
