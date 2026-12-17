@@ -12,6 +12,7 @@ public class MovieService {
 
     public static final int DEFAULT_LIMIT = 20;
     public static final int MAX_LIMIT = 100;
+    private static final int MIN_REVIEWS_TO_RECOMMEND = 3;
 
     private final Neo4jService neo4j;
 
@@ -33,8 +34,8 @@ public class MovieService {
     }
 
     /**
-     * Three movies outside {@code movieIds} whose genres are the most common among those movies.
-     * Ratings can't be used here: hardly any movie outside the reviewed ones has one.
+     * Up to three reviewed movies outside {@code movieIds} whose genres are the most common among those
+     * movies. Movies with fewer than {@value #MIN_REVIEWS_TO_RECOMMEND} reviews are never recommended.
      */
     public List<Map<String, Object>> recommendByGenre(List<String> movieIds) {
         String query = "MATCH (l:Movie)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g:Genre) " +
@@ -42,12 +43,14 @@ public class MovieService {
                 "WITH g, count(DISTINCT l) AS weight " +
                 "MATCH (m:Movie)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g) " +
                 "WHERE NOT m.movieId IN $movieIds " +
+                "AND count { (m)<-[:MOVIES]-(:Review) } >= $minReviews " +
                 "WITH DISTINCT m, g, weight " +
                 "WITH m, sum(weight) AS score " +
                 "ORDER BY score DESC, m.movieTitle LIMIT 3 " +
                 "RETURN m.movieId AS movieId, m.movieTitle AS movieTitle";
 
-        return neo4j.queryList(query, Map.of("movieIds", movieIds), r -> r.asMap());
+        return neo4j.queryList(query,
+                Map.of("movieIds", movieIds, "minReviews", MIN_REVIEWS_TO_RECOMMEND), r -> r.asMap());
     }
 
     /** Returns up to {@code limit} movies; the limit is clamped to 1..{@link #MAX_LIMIT}. */
