@@ -36,6 +36,10 @@ public class KgBuild {
     @Column(name = "replace_mode", nullable = false)
     private boolean replaceMode;
 
+    /** "csv" (deterministic import, no LLM chunks) or "text"; null for builds from before this column. */
+    @Column(name = "source_kind", length = 10)
+    private String sourceKind;
+
     @Column(name = "total_chunks", nullable = false)
     private int totalChunks;
 
@@ -70,9 +74,14 @@ public class KgBuild {
     public KgBuild() {}
 
     public KgBuild(String id, String label, boolean replaceMode) {
+        this(id, label, replaceMode, null);
+    }
+
+    public KgBuild(String id, String label, boolean replaceMode, String sourceKind) {
         this.id = id;
         this.label = label;
         this.replaceMode = replaceMode;
+        this.sourceKind = sourceKind;
         this.status = PREPARING;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
@@ -86,6 +95,7 @@ public class KgBuild {
     public String getLabel() { return label; }
     public String getStatus() { return status; }
     public boolean isReplaceMode() { return replaceMode; }
+    public String getSourceKind() { return sourceKind; }
     public int getTotalChunks() { return totalChunks; }
     public int getDoneChunks() { return doneChunks; }
     public int getFailedChunks() { return failedChunks; }
