@@ -163,6 +163,44 @@ public class KnowledgeEditorService {
         apply(label, name, changes);
     }
 
+    /** Creates an entity (optionally typed). Returns whether its name could be embedded for search. */
+    public boolean createEntity(String label, String rawName, String rawType) {
+        String name = KgEditRules.entityName(rawName);
+        String type = KgEditRules.entityType(rawType);
+        String safeLabel = label.replaceAll("[^a-zA-Z0-9]", "_");
+        try (Session session = driver.session()) {
+            if (exists(session, label, name)) throw new IllegalArgumentException("'" + name + "' already exists");
+            session.run("CREATE (e:KGNode:`" + safeLabel + "`" + (type.isEmpty() ? "" : ":`" + type + "`") +
+                    " {name: $name, sourceLabel: $l, nodeType: 'entity', editedByUser: true})",
+                    Map.of("l", label, "name", name)).consume();
+        }
+        boolean embedded = knowledge.reembedNames(label, List.of(), List.of(name));
+        knowledge.mirror(label);
+        return embedded;
+    }
+
+    /** Renames an entity; its relations follow. Refuses to merge into an existing name. */
+    public boolean renameEntity(String label, String oldName, String rawNewName) {
+        String newName = KgEditRules.entityName(rawNewName);
+        try (Session session = driver.session()) {
+            if (!exists(session, label, oldName)) throw new NoSuchElementException("Entity not found");
+            if (!newName.equals(oldName) && exists(session, label, newName)) {
+                throw new IllegalArgumentException("'" + newName + "' already exists");
+            }
+            if (newName.equals(oldName)) return true;
+            session.run("MATCH (n:KGNode {name: $old, sourceLabel: $l}) WHERE NOT n:Section AND NOT n:Chunk " +
+                    "SET n.name = $new", Map.of("l", label, "old", oldName, "new", newName)).consume();
+        }
+        boolean embedded = knowledge.reembedNames(label, List.of(oldName), List.of(newName));
+        knowledge.mirror(label);
+        return embedded;
+    }
+
+    private static boolean exists(Session session, String label, String name) {
+        return session.run("MATCH (n:KGNode {name: $name, sourceLabel: $l}) WHERE NOT n:Section AND NOT n:Chunk " +
+                "RETURN count(n) AS c", Map.of("l", label, "name", name)).single().get("c").asLong() > 0;
+    }
+
     private void apply(String label, String name, Map<String, Object> changes) {
         try (Session session = driver.session()) {
             long matched = session.run(

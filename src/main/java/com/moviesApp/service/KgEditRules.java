@@ -32,6 +32,28 @@ final class KgEditRules {
         return type;
     }
 
+    /** Entity names: whitespace collapsed, 1..200 characters, no control characters. */
+    static String entityName(String raw) {
+        String name = raw == null ? "" : raw.strip().replaceAll("\\s+", " ");
+        if (name.isEmpty()) throw new IllegalArgumentException("An entity needs a name");
+        if (name.length() > 200) throw new IllegalArgumentException("An entity name can have at most 200 characters");
+        if (name.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("An entity name cannot contain control characters");
+        }
+        return name;
+    }
+
+    /** Optional entity type used as an extra node label: "" when blank, else a safe identifier. */
+    static String entityType(String raw) {
+        String type = raw == null ? "" : raw.strip().replaceAll("[^\\p{L}\\p{N}]+", "_").replaceAll("^_+|_+$", "");
+        if (type.isEmpty()) return "";
+        if (!Character.isLetter(type.charAt(0))) throw new IllegalArgumentException("A type must start with a letter");
+        if (Set.of("kgnode", "chunk", "section").contains(type.toLowerCase())) {
+            throw new IllegalArgumentException("'" + type + "' is reserved by the builder");
+        }
+        return type;
+    }
+
     /** Blank clears the IRI; anything else must be an absolute http(s) or urn IRI. */
     static String iri(String raw) {
         String value = raw == null ? "" : raw.strip();

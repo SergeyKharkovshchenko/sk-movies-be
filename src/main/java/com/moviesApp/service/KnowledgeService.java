@@ -3019,6 +3019,26 @@ public class KnowledgeService {
         return embedded;
     }
 
+    /** Swaps the name embeddings of entities that were renamed or created by hand. Best effort. */
+    public boolean reembedNames(String label, List<String> oldNames, List<String> newNames) {
+        try {
+            if (!oldNames.isEmpty()) repository.deleteBySourceTypeAndLabelsAndNameIn(SOURCE_TYPE, label, oldNames); // PostgreSQL
+            if (newNames.isEmpty()) return true;
+            repository.deleteBySourceTypeAndLabelsAndNameIn(SOURCE_TYPE, label, newNames);
+            List<float[]> vectors = jina.embed(newNames);
+            List<BikeEmbedding> rows = new ArrayList<>();
+            for (int j = 0; j < newNames.size(); j++) {
+                String name = newNames.get(j);
+                rows.add(new BikeEmbedding(SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()), name, label, name,
+                        floatArrayToVectorString(vectors.get(j)), "jina", vectors.get(j).length));
+            }
+            repository.saveAll(rows); // PostgreSQL
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Mirrors the finished graph to TriplyDB (async, failures only logged). */
     public void mirror(String label) {
         triply.syncGraphAsync(label);

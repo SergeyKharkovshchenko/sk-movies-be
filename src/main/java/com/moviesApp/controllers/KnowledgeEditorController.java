@@ -25,6 +25,10 @@ public class KnowledgeEditorController {
 
     public record RelationChange(Relation before, Relation after) {}
 
+    public record NewEntity(String name, String type) {}
+
+    public record Rename(String name, String newName) {}
+
     public record Iri(String name, String iri) {}
 
     public record Metadata(String name, String description, String definition, List<String> aliases,
@@ -65,6 +69,16 @@ public class KnowledgeEditorController {
             editor.deleteRelation(label, source, type, target);
             return Map.of("ok", true);
         });
+    }
+
+    @PostMapping("/entities")
+    public ResponseEntity<?> createEntity(@PathVariable String label, @RequestBody NewEntity body) {
+        return respond(() -> Map.of("ok", true, "embedded", editor.createEntity(label, body.name(), body.type())));
+    }
+
+    @PutMapping("/entities")
+    public ResponseEntity<?> renameEntity(@PathVariable String label, @RequestBody Rename body) {
+        return respond(() -> Map.of("ok", true, "embedded", editor.renameEntity(label, body.name(), body.newName())));
     }
 
     @PutMapping("/iri")
