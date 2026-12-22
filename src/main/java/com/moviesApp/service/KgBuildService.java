@@ -399,6 +399,30 @@ public class KgBuildService {
         return out;
     }
 
+    /**
+     * One entry per message on the extract queue (a chunk of the build), in section and chunk order,
+     * with its own status: PENDING (queued, or waiting for a retry when attempts &gt; 0), DONE or FAILED.
+     */
+    public List<Map<String, Object>> chunkMessages(String buildId) {
+        if (!builds.existsById(buildId)) throw new IllegalArgumentException("unknown build " + buildId);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (KgBuildChunk c : chunks.findByBuildIdOrderBySectionIndexAscChunkIndexAsc(buildId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("section", c.getSectionTitle());
+            m.put("sectionIndex", c.getSectionIndex() + 1);
+            m.put("chunk", c.getChunkIndex() + 1);
+            m.put("status", c.getStatus());
+            m.put("attempts", c.getAttempts());
+            m.put("maxAttempts", MAX_ATTEMPTS);
+            m.put("accepted", readTriples(c.getAcceptedJson()).size());
+            m.put("rejected", readItems(c.getRejectedJson()).size());
+            m.put("error", c.getErrorMessage());
+            m.put("updatedAt", c.getUpdatedAt());
+            out.add(m);
+        }
+        return out;
+    }
+
     private Map<String, Object> view(KgBuild b) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", b.getId());

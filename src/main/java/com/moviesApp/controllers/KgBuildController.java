@@ -41,6 +41,16 @@ public class KgBuildController {
         }
     }
 
+    /** Every chunk of the build, one per queue message, each with its own status, tries and last error. */
+    @GetMapping("/{id}/chunks")
+    public ResponseEntity<List<Map<String, Object>>> chunks(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(builds.chunkMessages(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
     /** Re-attach to a running build (for example after a page reload). Same events as POST .../populate. */
     @GetMapping(value = "/{id}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@PathVariable String id) {
