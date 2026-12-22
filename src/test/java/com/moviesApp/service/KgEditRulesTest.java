@@ -54,4 +54,21 @@ class KgEditRulesTest {
         assertArrayEquals(new String[]{"Direct.", ""},
                 KgEditRules.splitReasoning("Direct.\n<reasoning>NONE</reasoning>"));
     }
+
+    @Test
+    void entityNamesAreCleaned() {
+        assertEquals("peanut butter", KgEditRules.entityName("  peanut \t butter "));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityName("   "));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityName("a".repeat(201)));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityName("a\u0001b"));
+    }
+
+    @Test
+    void entityTypesBecomeSafeLabels() {
+        assertEquals("", KgEditRules.entityType("  "));
+        assertEquals("Food_item", KgEditRules.entityType("Food item`)"));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityType("1abc"));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityType("chunk"));
+        assertThrows(IllegalArgumentException.class, () -> KgEditRules.entityType("KGNode"));
+    }
 }
