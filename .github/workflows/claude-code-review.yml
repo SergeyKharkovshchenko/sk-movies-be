@@ -1,8 +1,10 @@
 name: Claude Code Review
 
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+  # Automatic review on every pull request is switched off for now:
+  # pull_request:
+  #   types: [opened, synchronize, ready_for_review, reopened]
+  workflow_dispatch: # manual runs only
     # Optional: Only run on specific file changes
     # paths:
     #   - "src/**/*.ts"
