@@ -114,7 +114,8 @@ public class KgBuildService {
         }
         if (existing > 0) knowledge.delete(label);
 
-        String id = builds.save(new KgBuild(UUID.randomUUID().toString(), label, replace)).getId();
+        String sourceKind = OntologyProposalService.isCsv(approved.get(OntologyStage.SOURCE)) ? "csv" : "text";
+        String id = builds.save(new KgBuild(UUID.randomUUID().toString(), label, replace, sourceKind)).getId();
         emit(emitter, "build_started", Map.of("buildId", id, "label", label));
         try {
             prepare(id, label, approved, emitter);
@@ -428,6 +429,7 @@ public class KgBuildService {
         m.put("id", b.getId());
         m.put("label", b.getLabel());
         m.put("status", b.getStatus());
+        m.put("sourceKind", b.getSourceKind());
         m.put("totalChunks", b.getTotalChunks());
         m.put("doneChunks", b.getDoneChunks());
         m.put("failedChunks", b.getFailedChunks());
