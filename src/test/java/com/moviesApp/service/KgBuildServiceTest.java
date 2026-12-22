@@ -165,4 +165,35 @@ class KgBuildServiceTest {
 
         verify(publisher, never()).finalizeBuild(anyString());
     }
+
+    @Test
+    void everyChunkIsListedAsItsOwnMessageWithItsOwnStatus() {
+        KgBuildChunk done = new KgBuildChunk("b1", 0, 0, "Career", "Career::chunk::0", "text");
+        ReflectionTestUtils.setField(done, "status", KgBuildChunk.DONE);
+        ReflectionTestUtils.setField(done, "attempts", 1);
+        ReflectionTestUtils.setField(done, "acceptedJson", "[[\"Napoleon\",\"FOUGHT_AT\",\"Waterloo\"]]");
+        ReflectionTestUtils.setField(done, "rejectedJson", "[{\"subject\":\"Blücher\"},{\"subject\":\"Wellington\"}]");
+        KgBuildChunk retrying = new KgBuildChunk("b1", 0, 1, "Career", "Career::chunk::1", "text");
+        ReflectionTestUtils.setField(retrying, "attempts", 2);
+        KgBuildChunk failed = new KgBuildChunk("b1", 1, 0, "Exile", "Exile::chunk::0", "text");
+        ReflectionTestUtils.setField(failed, "status", KgBuildChunk.FAILED);
+        ReflectionTestUtils.setField(failed, "attempts", 3);
+        ReflectionTestUtils.setField(failed, "errorMessage", "429 Too Many Requests");
+        when(builds.existsById("b1")).thenReturn(true);
+        when(chunks.findByBuildIdOrderBySectionIndexAscChunkIndexAsc("b1")).thenReturn(List.of(done, retrying, failed));
+
+        List<Map<String, Object>> messages = service.chunkMessages("b1");
+
+        org.junit.jupiter.api.Assertions.assertEquals(3, messages.size());
+        org.junit.jupiter.api.Assertions.assertEquals("DONE", messages.get(0).get("status"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, messages.get(0).get("accepted"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, messages.get(0).get("rejected"));
+        org.junit.jupiter.api.Assertions.assertEquals("PENDING", messages.get(1).get("status"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, messages.get(1).get("attempts"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, messages.get(1).get("chunk"));
+        org.junit.jupiter.api.Assertions.assertEquals("FAILED", messages.get(2).get("status"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, messages.get(2).get("sectionIndex"));
+        org.junit.jupiter.api.Assertions.assertEquals("429 Too Many Requests", messages.get(2).get("error"));
+        org.junit.jupiter.api.Assertions.assertEquals(KgBuildService.MAX_ATTEMPTS, messages.get(2).get("maxAttempts"));
+    }
 }
