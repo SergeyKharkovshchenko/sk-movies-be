@@ -79,6 +79,25 @@ TRIPLY_ACCOUNT       # default Kharkovchenko
 TRIPLY_DATASET       # default sk-knowledge (auto-created, one named graph per knowledge-base label)
 ```
 
+## Knowledge-base Build stage (queue)
+
+`POST /knowledge/ontology/{label}/populate` starts a build: `KgBuildService.start` checks the approved
+stages, writes vocabulary and chunk nodes, creates one `kg_build_chunk` row per chunk and publishes one
+`KgChunkJob` per chunk to RabbitMQ. `KgBuildConsumer` extracts (LLM) and writes triples to Neo4j.
+A failed chunk goes to `kg.extract.retry` (TTL, then back to `kg.extract`) up to `MAX_ATTEMPTS`, then it is
+marked FAILED and the job is parked in `kg.extract.dlq`. The consumer that finishes the last chunk publishes
+`KgFinalizeJob` (embed, reconcile, publish ontology). The SSE response only reads the `kg_build` row.
+
+Monitor (`kg_build`: status, total/done/failed chunks, accepted/rejected triples):
+
+- `GET /knowledge/builds?label=` list, `GET /knowledge/builds/{id}` detail with failed chunks and errors
+- `GET /knowledge/builds/{id}/stream` re-attach to a running build
+- `POST /knowledge/builds/{id}/resume` republish stuck work, `POST /knowledge/builds/{id}/retry-failed`
+- Micrometer counter `kg.build.chunks{result=done|retried|failed}`
+
+Env: `KG_BUILD_EXTRACT_CONCURRENCY` (default 2, keep small: Hikari pool and Neo4j connections are limited),
+`KG_BUILD_RETRY_DELAY_MS` (default 15000; fixed when the queue is created).
+
 ## Known Issues / Tech Debt
 
 - Jina API key hardcoded in `UserService.java` (lines ~202, ~320, ~434)
