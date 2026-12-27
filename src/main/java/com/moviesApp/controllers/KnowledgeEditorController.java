@@ -1,6 +1,8 @@
 package com.moviesApp.controllers;
 
 import com.moviesApp.service.KnowledgeEditorService;
+import com.moviesApp.service.MovieGraphEditorService;
+import com.moviesApp.service.MovieGraphKnowledgeService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,20 +37,28 @@ public class KnowledgeEditorController {
                            Map<String, Object> set, List<String> remove) {}
 
     private final KnowledgeEditorService editor;
+    private final MovieGraphEditorService movies;
 
-    public KnowledgeEditorController(KnowledgeEditorService editor) {
+    public KnowledgeEditorController(KnowledgeEditorService editor, MovieGraphEditorService movies) {
         this.editor = editor;
+        this.movies = movies;
+    }
+
+    /** The live movie graph is edited by its own service; every other label is an imported knowledge base. */
+    private static boolean isMovies(String label) {
+        return MovieGraphKnowledgeService.LABEL.equals(label);
     }
 
     @GetMapping("/node")
     public ResponseEntity<?> node(@PathVariable String label, @RequestParam String name) {
-        return respond(() -> editor.node(label, name));
+        return respond(() -> isMovies(label) ? movies.node(name) : editor.node(label, name));
     }
 
     @PostMapping("/relations")
     public ResponseEntity<?> add(@PathVariable String label, @RequestBody Relation r) {
         return respond(() -> {
-            editor.addRelation(label, r.source(), r.type(), r.target());
+            if (isMovies(label)) movies.addRelation(r.source(), r.type(), r.target());
+            else editor.addRelation(label, r.source(), r.type(), r.target());
             return Map.of("ok", true);
         });
     }
@@ -56,8 +66,14 @@ public class KnowledgeEditorController {
     @PutMapping("/relations")
     public ResponseEntity<?> update(@PathVariable String label, @RequestBody RelationChange c) {
         return respond(() -> {
-            editor.updateRelation(label, c.before().source(), c.before().type(), c.before().target(),
-                    c.after().source(), c.after().type(), c.after().target());
+            if (isMovies(label)) {
+                movies.updateRelation(
+                        new MovieGraphEditorService.Relation(c.before().source(), c.before().type(), c.before().target()),
+                        new MovieGraphEditorService.Relation(c.after().source(), c.after().type(), c.after().target()));
+            } else {
+                editor.updateRelation(label, c.before().source(), c.before().type(), c.before().target(),
+                        c.after().source(), c.after().type(), c.after().target());
+            }
             return Map.of("ok", true);
         });
     }
@@ -66,24 +82,38 @@ public class KnowledgeEditorController {
     public ResponseEntity<?> delete(@PathVariable String label, @RequestParam String source,
                                     @RequestParam String type, @RequestParam String target) {
         return respond(() -> {
-            editor.deleteRelation(label, source, type, target);
+            if (isMovies(label)) movies.deleteRelation(source, type, target);
+            else editor.deleteRelation(label, source, type, target);
             return Map.of("ok", true);
         });
     }
 
     @PostMapping("/entities")
     public ResponseEntity<?> createEntity(@PathVariable String label, @RequestBody NewEntity body) {
-        return respond(() -> Map.of("ok", true, "embedded", editor.createEntity(label, body.name(), body.type())));
+        return respond(() -> {
+            if (isMovies(label)) {
+                movies.createEntity(body.name(), body.type());
+                return Map.of("ok", true, "embedded", true);
+            }
+            return Map.of("ok", true, "embedded", editor.createEntity(label, body.name(), body.type()));
+        });
     }
 
     @PutMapping("/entities")
     public ResponseEntity<?> renameEntity(@PathVariable String label, @RequestBody Rename body) {
-        return respond(() -> Map.of("ok", true, "embedded", editor.renameEntity(label, body.name(), body.newName())));
+        return respond(() -> {
+            if (isMovies(label)) {
+                movies.renameEntity(body.name(), body.newName());
+                return Map.of("ok", true, "embedded", true);
+            }
+            return Map.of("ok", true, "embedded", editor.renameEntity(label, body.name(), body.newName()));
+        });
     }
 
     @PutMapping("/iri")
     public ResponseEntity<?> iri(@PathVariable String label, @RequestBody Iri body) {
         return respond(() -> {
+            if (isMovies(label)) throw new IllegalArgumentException("The movie graph has no IRIs");
             editor.setIri(label, body.name(), body.iri());
             return Map.of("ok", true);
         });
@@ -92,6 +122,12 @@ public class KnowledgeEditorController {
     @PutMapping("/metadata")
     public ResponseEntity<?> metadata(@PathVariable String label, @RequestBody Metadata m) {
         return respond(() -> {
+            if (isMovies(label)) {
+                Map<String, Object> out = new java.util.LinkedHashMap<>(
+                        movies.setMetadata(m.name(), m.description(), m.set(), m.remove()));
+                out.put("ok", true);
+                return out;
+            }
             editor.setMetadata(label, m.name(), m.description(), m.definition(), m.aliases(), m.set(), m.remove());
             return Map.of("ok", true);
         });
@@ -99,6 +135,11 @@ public class KnowledgeEditorController {
 
     @GetMapping("/suggest/{kind}")
     public ResponseEntity<?> suggest(@PathVariable String label, @PathVariable String kind, @RequestParam String name) {
+        if (isMovies(label)) {
+            return respond(() -> {
+                throw new IllegalArgumentException("Suggestions are not available for the movie graph");
+            });
+        }
         return respond(() -> switch (kind) {
             case "relations" -> editor.suggestRelations(label, name);
             case "metadata" -> editor.suggestMetadata(label, name);
