@@ -548,6 +548,71 @@ public class UserService {
                                 """, Map.of("userId", userId));
         }
 
+        /**
+         * Explains why two users are similar: the cosine similarity of their stored profile embeddings and the
+         * movies each profile was built from (the same selection the embedding step uses), with what they
+         * share. Returns null when either user has no embedding.
+         */
+        public Map<String, Object> explainSimilarity(String userId, String otherUserId) {
+                Map<String, Object> pair = neo4j.querySingle("""
+                                MATCH (a:User {userId: $a})-[:HAS_PROFILE_EMBED]->(ap:UserProfileEmbedding),
+                                      (b:User {userId: $b})-[:HAS_PROFILE_EMBED]->(bp:UserProfileEmbedding)
+                                WHERE ap.profileEmbedding IS NOT NULL AND bp.profileEmbedding IS NOT NULL
+                                RETURN gds.similarity.cosine(ap.profileEmbedding, bp.profileEmbedding) AS similarity,
+                                       size(ap.profileEmbedding) AS dimensions
+                                """, Map.of("a", userId, "b", otherUserId),
+                                r -> Map.of("similarity", r.get("similarity").asDouble(),
+                                                "dimensions", r.get("dimensions").asLong()));
+                if (pair == null) {
+                        return null;
+                }
+
+                List<Map<String, Object>> mine = profileMovies(userId);
+                List<Map<String, Object>> theirs = profileMovies(otherUserId);
+
+                Map<String, Object> result = new java.util.LinkedHashMap<>();
+                result.put("userId", userId);
+                result.put("otherUserId", otherUserId);
+                result.put("similarity", pair.get("similarity"));
+                result.put("dimensions", pair.get("dimensions"));
+                result.put("movies", mine);
+                result.put("otherMovies", theirs);
+                result.put("sharedMovies", SimilarityExplainer.sharedMovies(mine, theirs));
+                result.put("sharedGenres", SimilarityExplainer.sharedGenres(mine, theirs));
+                return result;
+        }
+
+        /** The movies a user's profile embedding is built from, each with its genres. */
+        private List<Map<String, Object>> profileMovies(String userId) {
+                List<Map<String, Object>> data = fetchUserTopMovies(userId);
+                if (data.isEmpty()) {
+                        return List.of();
+                }
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> movies = (List<Map<String, Object>>) data.get(0).get("topMovies");
+                List<String> ids = movies.stream().map(m -> String.valueOf(m.get("movieId"))).toList();
+
+                Map<String, List<String>> genresById = new java.util.HashMap<>();
+                neo4j.queryList("""
+                                MATCH (m:Movie)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g:Genre)
+                                WHERE m.movieId IN $ids
+                                RETURN m.movieId AS movieId, collect(DISTINCT g.genreName) AS genres
+                                """, Map.of("ids", ids),
+                                r -> genresById.put(r.get("movieId").asString(),
+                                                r.get("genres").asList(Value::asString)));
+
+                List<Map<String, Object>> result = new ArrayList<>();
+                for (Map<String, Object> movie : movies) {
+                        Map<String, Object> row = new java.util.LinkedHashMap<>();
+                        row.put("movieId", movie.get("movieId"));
+                        row.put("movieTitle", movie.get("movieTitle"));
+                        row.put("rating", movie.get("rating"));
+                        row.put("genres", genresById.getOrDefault(String.valueOf(movie.get("movieId")), List.of()));
+                        result.add(row);
+                }
+                return result;
+        }
+
         public List<Map<String, Object>> getSimilarUsers(String targetUserId, int limit) {
                 // String cypher = """
                 // MATCH (u:User {userId:
@@ -575,8 +640,8 @@ public class UserService {
                                 WITH otherUser.userId AS userId,
                                      gds.similarity.cosine(givenEmbedding, otherUp.profileEmbedding) AS similarity
                                 ORDER BY similarity DESC
-                                WITH collect(userId)[0..$limit-1] AS topUserIds,
-                                     collect(similarity)[0..$limit-1] AS topSimilarities
+                                WITH collect(userId)[0..$limit] AS topUserIds,
+                                     collect(similarity)[0..$limit] AS topSimilarities
                                 UNWIND range(0, size(topUserIds)-1) AS idx
                                 RETURN topUserIds[idx] AS userId,
                                        topSimilarities[idx] AS similarity,

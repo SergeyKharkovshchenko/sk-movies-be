@@ -97,6 +97,23 @@ public class UserController {
         }
     }
 
+    @GetMapping("/similar/explain")
+    public ResponseEntity<Map<String, Object>> explainSimilarity(
+            @RequestParam String userId,
+            @RequestParam String otherUserId) {
+        try {
+            Map<String, Object> explanation = userService.explainSimilarity(userId, otherUserId);
+            if (explanation == null) {
+                return ResponseEntity.status(404).body(Map.of(
+                        "error", "Both users need an embedding to be compared",
+                        "userId", userId, "otherUserId", otherUserId));
+            }
+            return ResponseEntity.ok(explanation);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", String.valueOf(e.getMessage())));
+        }
+    }
+
     @GetMapping("/users/{userId}/embedding-status")
     public ResponseEntity<Map<String, Object>> embeddingStatus(@PathVariable String userId) {
         try {
