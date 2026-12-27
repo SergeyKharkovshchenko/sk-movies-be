@@ -63,20 +63,74 @@ Example graph projects used as a reference for the data model and queries:
 
 ## Endpoints
 
-GET
-localhost:8080/getAllUsers
-localhost:8080/getMoviesByActor
-localhost:8080/78/comments
-localhost:8080/getMoviesNamesByActor
-localhost:8080/getMoviesByActor
+The API listens on port 8090 (`server.port`); the paths below are relative to it. Bodies are JSON.
 
-POST
-localhost:8080/createUser
-{
-    "username": "user 2"
-}
-localhost:8080/78/comments
-{
-    "content": "content 123456",
-    "userId": "69382d86d2e2570e1da11a9b"
-}
+### Movies, reviews, users
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/getAllMovies?limit=20&genre=` | Movies that have reviews, with genres, average rating, duration, directors and actors; optional genre filter |
+| GET | `/movies/genres` | Genres with their movie counts |
+| GET | `/movies/search?title=` | Movies whose title contains the text |
+| GET | `/movies/recommended?movieIds=a,b` | Movies in the same genres as the given ones (at least 3 reviews each) |
+| POST | `/movies/durations/refresh` | Repair durations from OMDb (idempotent; stops being useful once OMDb's daily quota is used) |
+| GET | `/comments/movie/{movieId}` | Reviews of a movie (test_user included) |
+| GET | `/comments/user/{userId}` | Reviews written by a user |
+| GET | `/getAllComments` | Reviews of one fixed movie (`tt0110912`), kept for an old page |
+| GET | `/getAllUsers` | Users with review counts (test_user included when it exists) |
+| GET | `/posters`, `/poster/{movieId}` | Saved posters, one poster |
+| GET | `/poster-embedding/{movieId}`, `/poster-similarity/{movieId}` | Embed a poster (Jina CLIP) and find similar posters |
+| GET | `/relations` | Parent-child relations (cached 5 s) |
+
+### User similarity
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/createRatingsEmbedding3?userId=` | Embed a user's review summaries (one vector per review) |
+| GET | `/users/{userId}/embedding-status` | Whether every review of the user is embedded |
+| GET | `/similar?userId=&limit=10` | Other users ranked by review-summary similarity, with the rating match |
+| GET | `/similar/explain?userId=&otherUserId=` | Per-movie comparison: both summaries and ratings and how alike the reviews are (cached 24 h) |
+
+### test_user (a made-up user to try the similarity features)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/test-user` | Whether it exists and its reviews |
+| GET | `/test-user/movies` | The movies it can review |
+| GET | `/test-user/top-users?movieIds=a,b&limit=10` | The other users' ratings and review summaries for those movies |
+| POST | `/test-user` | Create or replace it: `{"reviews": [{"movieId", "rating", "summary", "text"}]}`; its reviews are embedded straight away |
+| DELETE | `/test-user` | Remove it and its reviews |
+
+### Knowledge bases
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/knowledge/labels`, `/knowledge/status` | Existing knowledge bases (always includes the live `movies` graph) and their sizes |
+| GET | `/knowledge/graph/{label}` | Nodes and edges of one base |
+| GET | `/knowledge/graph/{label}/node?name=` | Details of one node |
+| GET | `/knowledge/graph/{label}/hierarchy` | Parent-child pairs for the tree |
+| DELETE | `/knowledge/{label}` | Delete an imported base (the live `movies` graph has no imported nodes, so there is nothing to delete) |
+| POST | `/knowledge/import-csv` | Import tables from CSV files |
+| POST | `/knowledge/suggest-graph`, `/knowledge/suggest-sections` | LLM suggestions for entities and sections (cached 24 h) |
+| POST | `/knowledge/process-graph`, `/knowledge/process` | Build a graph from text (server-sent events) |
+| POST | `/knowledge/compare-analyze` | Compare bases |
+| POST | `/napoleon-chat` | Question answering over a base (retrieval + LLM) |
+| DELETE | `/knowledge/cache`, `/knowledge/cache/{name}` | Clear the suggestion caches |
+
+**Editor** (`/knowledge/editor/{label}/...`, the same for imported bases and for `movies`):
+`GET node?name=`, `POST|PUT|DELETE relations`, `POST|PUT entities`, `PUT iri`, `PUT metadata`, `GET suggest/{relations|metadata|iri}?name=`. For `movies` the relations are `REVIEWED` and `HAS_GENRE`, and reviews are edited as properties (see "Technologies").
+
+**Ontology pipeline** (`/knowledge/ontology/{label}`): `GET` overview, `GET|PUT /{stage}`, `POST /{stage}/propose`, `POST /{stage}/approve`, `POST /populate` (starts a build), `DELETE`.
+
+**Build monitor** (`/knowledge/builds`): `GET` list (`?label=`), `GET /{id}`, `GET /{id}/chunks`, `GET /{id}/stream` (SSE), `POST /{id}/resume`, `POST /{id}/retry-failed`.
+
+### Other
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/earthquakes/range`, `/earthquakes/daily?from=&to=` | Earthquake data for the earthquake page |
+| GET | `/performance/pagespeed?url=&strategy=mobile` | PageSpeed Insights result checked against the performance budget |
+| GET | `/performance/metrics/{panel}` | Grafana Prometheus series |
+| GET | `/performance/traces/list/{kind}`, `/series/{panel}`, `/id/{traceId}` | Grafana Tempo traces |
+| POST | `/logs`, GET `/test-gcp-logging` | Frontend log relay to Google Cloud Logging, and a test entry |
+| GET | `/actuator/health` | Health check |
