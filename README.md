@@ -54,6 +54,34 @@ Each review becomes the text "Title: summary (opinion word from the rating)"; th
 - **Pull requests** go to `main` and are squash-merged; Vercel's preview check runs on them.
 - **Deploy:** the container image is built from the `Dockerfile` and runs on a container host (Render); a merge does not always redeploy by itself.
 
+## Earthquake data: where it is handled and where the pipeline lives
+
+The earthquake page is a read-only view of a data warehouse that **a separate project fills**. This API never writes it.
+
+```
+USGS API --(Airflow, daily)--> OCI Object Storage (raw Parquet) --> PostgreSQL ods.fct_earthquake --> dm marts
+                                                                                                        |
+                                              GET /earthquakes/range, /earthquakes/daily  <-- this API  <-- sk-movies-fe /earthquakes
+```
+
+| Step | Where it is kept |
+|------|------------------|
+| Pipeline code (Airflow 3 DAGs, DDL, VM bootstrap) | Separate repository: [earthquake](https://github.com/SergeyKharkovshchenko/earthquake) (`dags/`, `deploy/`). Not part of this repo |
+| Orchestration | Airflow in docker-compose on an OCI Always Free VM; pushing to the pipeline repo's `main` redeploys the DAGs through a GitHub webhook |
+| Extract | `raw_from_api_to_s3`: one day of USGS events (CSV) per run, stored as Parquet in an OCI Object Storage bucket (S3-compatible API) |
+| Load | `raw_from_s3_to_pg`: raw Parquet into `ods.fct_earthquake` in PostgreSQL; the day is deleted before insert, so re-runs do not duplicate rows |
+| Transform | `fct_count_day_earthquake` and `fct_avg_day_earthquake`: daily count and average magnitude into the `dm` schema |
+| Schedule | Daily at 05:00 Europe/Moscow, backfilled from 2025-05-01, one day per run |
+| Serving (this repo) | `EarthquakeController` and `EarthquakeService` read `dm.fct_count_day_earthquake` and `dm.fct_avg_day_earthquake` with `JdbcTemplate`, over the same PostgreSQL connection the app already uses (`POSTGRES_URL`) |
+| Display | `sk-movies-fe`: the Earthquakes page (`EarthquakeDaily.svelte`, charts and a table) |
+
+How the API shapes the data (`EarthquakeService`):
+- `GET /earthquakes/range` returns the first and last date present in either mart, so the page can bound its date inputs.
+- `GET /earthquakes/daily?from=&to=` returns one row per date with `count` and `avgMag`. The two marts are loaded separately, so they are joined on date with a full outer join: a day missing from one mart comes back as `null`, never `0`, because "no data" and "zero earthquakes" are different things.
+- The range is capped at 3660 days and `from`/`to` must be ISO dates; invalid input gives HTTP 400.
+
+Credentials for the pipeline (Airflow connections `aiven_postgres` and `oci_s3`) live in Airflow, not in either repository.
+
 ## Neo4j graph references
 
 Example graph projects used as a reference for the data model and queries:
