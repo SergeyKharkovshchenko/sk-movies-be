@@ -1,6 +1,6 @@
 package com.moviesApp.service;
 
-import com.moviesApp.repositories.BikeEmbeddingRepository;
+import com.moviesApp.repositories.KnowledgeEmbeddingRepository;
 import com.moviesApp.service.ModelReconciler.EdgeInfo;
 import com.moviesApp.service.ModelReconciler.EdgeRemoval;
 import com.moviesApp.service.ModelReconciler.NodeInfo;
@@ -29,9 +29,9 @@ public class OntologyGraphWriter {
     private static final String CHUNK_SOURCE_TYPE = "chunk_text";
 
     private final Driver driver;
-    private final BikeEmbeddingRepository repository;
+    private final KnowledgeEmbeddingRepository repository;
 
-    public OntologyGraphWriter(@Qualifier("neo4jDriver2") Driver driver, BikeEmbeddingRepository repository) {
+    public OntologyGraphWriter(@Qualifier("neo4jDriver2") Driver driver, KnowledgeEmbeddingRepository repository) {
         this.driver = driver;
         this.repository = repository;
     }

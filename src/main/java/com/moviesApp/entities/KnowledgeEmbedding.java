@@ -4,11 +4,11 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "bike_embeddings", indexes = {
-        @Index(name = "idx_bike_embed_source_type", columnList = "source_type"),
-        @Index(name = "idx_bike_embed_name",        columnList = "name")
+@Table(name = "knowledge_embeddings", indexes = {
+        @Index(name = "idx_knowledge_embed_source_type", columnList = "source_type"),
+        @Index(name = "idx_knowledge_embed_name",        columnList = "name")
 })
-public class BikeEmbedding {
+public class KnowledgeEmbedding {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,9 +37,9 @@ public class BikeEmbedding {
     // To enable fast ANN search, run on your PostgreSQL instance:
     //   CREATE EXTENSION IF NOT EXISTS vector;
     // Then migrate this column and add an HNSW index:
-    //   ALTER TABLE bike_embeddings ADD COLUMN embedding_vector vector(1024);
-    //   UPDATE bike_embeddings SET embedding_vector = embedding_json::vector;
-    //   CREATE INDEX ON bike_embeddings USING hnsw (embedding_vector vector_cosine_ops);
+    //   ALTER TABLE knowledge_embeddings ADD COLUMN embedding_vector vector(1024);
+    //   UPDATE knowledge_embeddings SET embedding_vector = embedding_json::vector;
+    //   CREATE INDEX ON knowledge_embeddings USING hnsw (embedding_vector vector_cosine_ops);
     @Column(name = "embedding_json", columnDefinition = "TEXT", nullable = false)
     private String embeddingJson;
 
@@ -52,9 +52,9 @@ public class BikeEmbedding {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
-    public BikeEmbedding() {}
+    public KnowledgeEmbedding() {}
 
-    public BikeEmbedding(String sourceType, String nodeId, String name, String labels,
+    public KnowledgeEmbedding(String sourceType, String nodeId, String name, String labels,
                          String textContent, String embeddingJson, String embedder, int dimension) {
         this.sourceType   = sourceType;
         this.nodeId       = nodeId;

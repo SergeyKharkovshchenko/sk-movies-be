@@ -1,7 +1,7 @@
 package com.moviesApp.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.moviesApp.entities.BikeEmbedding;
+import com.moviesApp.entities.KnowledgeEmbedding;
 import com.moviesApp.entities.Relation;
 import com.moviesApp.rag.EntityExtractorService;
 import com.moviesApp.rag.EvidenceCheck;
@@ -9,7 +9,7 @@ import com.moviesApp.rag.EntityExtractorService.ExtractionResult;
 import com.moviesApp.rag.EntityExtractorService.Triple;
 import com.moviesApp.rag.JinaEmbeddingProvider;
 import com.moviesApp.rag.OpenAiService;
-import com.moviesApp.repositories.BikeEmbeddingRepository;
+import com.moviesApp.repositories.KnowledgeEmbeddingRepository;
 import org.neo4j.driver.AccessMode;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Query;
@@ -52,7 +52,7 @@ public class KnowledgeService {
     private static final Set<String> KNOWLEDGE_CACHES = Set.of("suggestGraph", "suggestSections");
 
     private final Driver                  driver;
-    private final BikeEmbeddingRepository repository;
+    private final KnowledgeEmbeddingRepository repository;
     private final JinaEmbeddingProvider   jina;
     private final EntityExtractorService  extractor;
     private final OpenAiService           openAi;
@@ -63,7 +63,7 @@ public class KnowledgeService {
 
     public KnowledgeService(
             @Qualifier("neo4jDriver2") Driver driver,
-            BikeEmbeddingRepository repository,
+            KnowledgeEmbeddingRepository repository,
             JinaEmbeddingProvider jina,
             EntityExtractorService extractor,
             OpenAiService openAi,
@@ -638,10 +638,10 @@ public class KnowledgeService {
                     for (int i = 0; i < toEmbed.size(); i += EMBED_BATCH) {
                         List<String> batch = toEmbed.subList(i, Math.min(i + EMBED_BATCH, toEmbed.size()));
                         List<float[]> vectors = jina.embed(batch);
-                        List<BikeEmbedding> embedEntities = new ArrayList<>();
+                        List<KnowledgeEmbedding> embedEntities = new ArrayList<>();
                         for (int j = 0; j < batch.size(); j++) {
                             String name = batch.get(j);
-                            embedEntities.add(new BikeEmbedding(
+                            embedEntities.add(new KnowledgeEmbedding(
                                     SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()),
                                     name, label, name,
                                     floatArrayToVectorString(vectors.get(j)),
@@ -659,9 +659,9 @@ public class KnowledgeService {
                     // Embed chunk TEXT (chunk_text) — for semantic passage retrieval
                     if (!chunkTexts.isEmpty()) {
                         List<float[]> chunkVecs = jina.embed(chunkTexts);
-                        List<BikeEmbedding> chunkEmbs = new ArrayList<>();
+                        List<KnowledgeEmbedding> chunkEmbs = new ArrayList<>();
                         for (int ci = 0; ci < chunkIds.size(); ci++) {
-                            chunkEmbs.add(new BikeEmbedding(
+                            chunkEmbs.add(new KnowledgeEmbedding(
                                     CHUNK_SOURCE_TYPE,
                                     label + "_ck_" + Math.abs(chunkIds.get(ci).hashCode()),
                                     chunkIds.get(ci), label, chunkTexts.get(ci),
@@ -695,10 +695,10 @@ public class KnowledgeService {
                 if (!entityNames.isEmpty()) {
                     repository.deleteBySourceTypeAndLabelsAndNameIn(SOURCE_TYPE, label, entityNames); // PostgreSQL
                     List<float[]> vectors = jina.embed(entityNames);
-                    List<BikeEmbedding> embedEntities = new ArrayList<>();
+                    List<KnowledgeEmbedding> embedEntities = new ArrayList<>();
                     for (int i = 0; i < entityNames.size(); i++) {
                         String name = entityNames.get(i);
-                        embedEntities.add(new BikeEmbedding(
+                        embedEntities.add(new KnowledgeEmbedding(
                                 SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()),
                                 name, label, name,
                                 floatArrayToVectorString(vectors.get(i)),
@@ -923,9 +923,9 @@ public class KnowledgeService {
             int end = Math.min(i + EMBED_BATCH, names.size());
             List<String> textBatch = texts.subList(i, end);
             List<float[]> vectors = jina.embed(textBatch);
-            List<BikeEmbedding> rowsToSave = new ArrayList<>();
+            List<KnowledgeEmbedding> rowsToSave = new ArrayList<>();
             for (int j = 0; j < textBatch.size(); j++) {
-                rowsToSave.add(new BikeEmbedding(
+                rowsToSave.add(new KnowledgeEmbedding(
                         CHUNK_SOURCE_TYPE, ids.get(i + j),
                         names.get(i + j), label, textBatch.get(j),
                         floatArrayToVectorString(vectors.get(j)),
@@ -1546,10 +1546,10 @@ public class KnowledgeService {
                         for (int i = 0; i < nodeNames.size(); i += EMBED_BATCH) {
                             List<String> batch = nodeNames.subList(i, Math.min(i + EMBED_BATCH, nodeNames.size()));
                             List<float[]> vectors = jina.embed(batch);
-                            List<BikeEmbedding> entities = new ArrayList<>();
+                            List<KnowledgeEmbedding> entities = new ArrayList<>();
                             for (int j = 0; j < batch.size(); j++) {
                                 String name = batch.get(j);
-                                entities.add(new BikeEmbedding(
+                                entities.add(new KnowledgeEmbedding(
                                         SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()),
                                         name, label, name,
                                         floatArrayToVectorString(vectors.get(j)),
@@ -1568,9 +1568,9 @@ public class KnowledgeService {
                     // 6. Embed chunk TEXT (chunk_text) — semantic passage retrieval
                     if (!chunkTexts.isEmpty()) {
                         List<float[]> chunkVectors = jina.embed(chunkTexts);
-                        List<BikeEmbedding> chunkEmbs = new ArrayList<>();
+                        List<KnowledgeEmbedding> chunkEmbs = new ArrayList<>();
                         for (int ci = 0; ci < chunkIds.size(); ci++) {
-                            chunkEmbs.add(new BikeEmbedding(
+                            chunkEmbs.add(new KnowledgeEmbedding(
                                     CHUNK_SOURCE_TYPE,
                                     label + "_ck_" + Math.abs(chunkIds.get(ci).hashCode()),
                                     chunkIds.get(ci), label, chunkTexts.get(ci),
@@ -1638,9 +1638,9 @@ public class KnowledgeService {
         if ("vector".equals(ragMode)) {
             // PostgreSQL only — embed question, search both entity names and chunk text
             float[] vec = jina.embed(List.of(question)).get(0);
-            List<BikeEmbedding> matches = repository.findSimilarAllTypesByLabel( // PostgreSQL
+            List<KnowledgeEmbedding> matches = repository.findSimilarAllTypesByLabel( // PostgreSQL
                     floatArrayToVectorString(vec), label, effectiveTopK);
-            seedNodes    = matches.stream().map(BikeEmbedding::getName).collect(Collectors.toList());
+            seedNodes    = matches.stream().map(KnowledgeEmbedding::getName).collect(Collectors.toList());
             graphContext = List.of();
             contextText  = buildVectorContextFromMatches(matches, label);
             vectorChunks.addAll(toVectorChunkEntries(matches));
@@ -1657,7 +1657,7 @@ public class KnowledgeService {
             // combined: keyword graph seeds (Neo4j) + vector seeds — entity names + chunk passages (PostgreSQL)
             // seedPriority: "graph" (default) puts precise keyword matches first; "vector" puts semantic matches first
             float[] vec = jina.embed(List.of(question)).get(0);
-            List<BikeEmbedding> matches = repository.findSimilarAllTypesByLabel( // PostgreSQL
+            List<KnowledgeEmbedding> matches = repository.findSimilarAllTypesByLabel( // PostgreSQL
                     floatArrayToVectorString(vec), label, effectiveTopK);
             vectorChunks.addAll(toVectorChunkEntries(matches));
             List<Map<String, Object>> vectorCtx  = buildGraphContext(matches, label, effectiveNeighborLimit, effectiveMaxHops, cypherTrace);
@@ -1681,9 +1681,9 @@ public class KnowledgeService {
 
             Stream<String> firstSeeds  = graphFirst
                     ? keywordCtx.stream().map(e -> (String) e.getOrDefault("node", "")).filter(s -> !s.isEmpty())
-                    : matches.stream().map(BikeEmbedding::getName);
+                    : matches.stream().map(KnowledgeEmbedding::getName);
             Stream<String> secondSeeds = graphFirst
-                    ? matches.stream().map(BikeEmbedding::getName)
+                    ? matches.stream().map(KnowledgeEmbedding::getName)
                     : keywordCtx.stream().map(e -> (String) e.getOrDefault("node", "")).filter(s -> !s.isEmpty());
             seedNodes = Stream.concat(firstSeeds, secondSeeds).distinct().collect(Collectors.toList());
 
@@ -2657,32 +2657,32 @@ public class KnowledgeService {
     // ── Context builders ──────────────────────────────────────────────────────
 
     // vector mode: format chunk passages and entity names from similarity search results
-    private String buildVectorContextFromMatches(List<BikeEmbedding> matches, String label) {
+    private String buildVectorContextFromMatches(List<KnowledgeEmbedding> matches, String label) {
         if (matches.isEmpty()) return "No semantically relevant content found for: " + label;
         StringBuilder sb = new StringBuilder();
-        List<BikeEmbedding> chunks   = matches.stream()
+        List<KnowledgeEmbedding> chunks   = matches.stream()
                 .filter(m -> CHUNK_SOURCE_TYPE.equals(m.getSourceType())).toList();
-        List<BikeEmbedding> entities = matches.stream()
+        List<KnowledgeEmbedding> entities = matches.stream()
                 .filter(m -> !CHUNK_SOURCE_TYPE.equals(m.getSourceType())).toList();
         if (!chunks.isEmpty()) {
             sb.append("=== RELEVANT TEXT PASSAGES ===\n");
-            for (BikeEmbedding c : chunks) {
+            for (KnowledgeEmbedding c : chunks) {
                 sb.append("[").append(c.getName()).append("]\n")
                   .append(c.getTextContent()).append("\n\n");
             }
         }
         if (!entities.isEmpty()) {
             sb.append("=== RELEVANT KNOWLEDGE NODES ===\n");
-            for (BikeEmbedding e : entities) sb.append("- ").append(e.getName()).append("\n");
+            for (KnowledgeEmbedding e : entities) sb.append("- ").append(e.getName()).append("\n");
         }
         return sb.toString();
     }
 
     // Flattens pgvector matches into plain text entries for the FE -- textContent is the real
     // passage for a chunk-type match, or just a repeat of the entity name for a name-type match
-    // (see how BikeEmbedding rows get built in processGraph), so this is always human-readable,
+    // (see how KnowledgeEmbedding rows get built in processGraph), so this is always human-readable,
     // never the embedding vector itself.
-    private List<Map<String, Object>> toVectorChunkEntries(List<BikeEmbedding> matches) {
+    private List<Map<String, Object>> toVectorChunkEntries(List<KnowledgeEmbedding> matches) {
         return matches.stream()
                 .map(m -> {
                     Map<String, Object> entry = new LinkedHashMap<>();
@@ -2772,14 +2772,14 @@ public class KnowledgeService {
                 .collect(Collectors.toList());
     }
 
-    private List<Map<String, Object>> buildGraphContext(List<BikeEmbedding> matches, String label, int neighborLimit,
+    private List<Map<String, Object>> buildGraphContext(List<KnowledgeEmbedding> matches, String label, int neighborLimit,
                                                          int maxHops, List<Map<String, Object>> cypherTrace) {
         List<Map<String, Object>> context = new ArrayList<>();
         Set<String> seedEntityNames = new LinkedHashSet<>();
 
         // Pass 1 — collect chunk passages + resolve parent entities for chunk seeds
         try (Session session = driver.session()) { // Neo4j
-            for (BikeEmbedding match : matches) {
+            for (KnowledgeEmbedding match : matches) {
                 if (CHUNK_SOURCE_TYPE.equals(match.getSourceType())) {
                     String text = match.getTextContent();
                     if (text != null && !text.isEmpty())
@@ -2996,10 +2996,10 @@ public class KnowledgeService {
         for (int i = 0; i < toEmbed.size(); i += EMBED_BATCH) {
             List<String> batch = toEmbed.subList(i, Math.min(i + EMBED_BATCH, toEmbed.size()));
             List<float[]> vectors = jina.embed(batch);
-            List<BikeEmbedding> rows = new ArrayList<>();
+            List<KnowledgeEmbedding> rows = new ArrayList<>();
             for (int j = 0; j < batch.size(); j++) {
                 String name = batch.get(j);
-                rows.add(new BikeEmbedding(SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()), name, label, name,
+                rows.add(new KnowledgeEmbedding(SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()), name, label, name,
                         floatArrayToVectorString(vectors.get(j)), "jina", vectors.get(j).length));
             }
             repository.saveAll(rows); // PostgreSQL
@@ -3007,9 +3007,9 @@ public class KnowledgeService {
         }
         if (!chunkTexts.isEmpty()) {
             List<float[]> vectors = jina.embed(chunkTexts);
-            List<BikeEmbedding> rows = new ArrayList<>();
+            List<KnowledgeEmbedding> rows = new ArrayList<>();
             for (int ci = 0; ci < chunkIds.size(); ci++) {
-                rows.add(new BikeEmbedding(CHUNK_SOURCE_TYPE, label + "_ck_" + Math.abs(chunkIds.get(ci).hashCode()),
+                rows.add(new KnowledgeEmbedding(CHUNK_SOURCE_TYPE, label + "_ck_" + Math.abs(chunkIds.get(ci).hashCode()),
                         chunkIds.get(ci), label, chunkTexts.get(ci),
                         floatArrayToVectorString(vectors.get(ci)), "jina", vectors.get(ci).length));
             }
@@ -3026,10 +3026,10 @@ public class KnowledgeService {
             if (newNames.isEmpty()) return true;
             repository.deleteBySourceTypeAndLabelsAndNameIn(SOURCE_TYPE, label, newNames);
             List<float[]> vectors = jina.embed(newNames);
-            List<BikeEmbedding> rows = new ArrayList<>();
+            List<KnowledgeEmbedding> rows = new ArrayList<>();
             for (int j = 0; j < newNames.size(); j++) {
                 String name = newNames.get(j);
-                rows.add(new BikeEmbedding(SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()), name, label, name,
+                rows.add(new KnowledgeEmbedding(SOURCE_TYPE, label + "_" + Math.abs(name.hashCode()), name, label, name,
                         floatArrayToVectorString(vectors.get(j)), "jina", vectors.get(j).length));
             }
             repository.saveAll(rows); // PostgreSQL
