@@ -14,7 +14,8 @@ public class DefaultCacheTypeResolver implements CacheTypeResolver {
     private static final Map<String, Class<?>> CACHE_TYPES = Map.of(
             "parentChildRelationsCache", List.class,
             "suggestGraph",             Map.class,
-            "suggestSections",          List.class
+            "suggestSections",          List.class,
+            "similarityExplain",        Map.class
     );
 
     @Override
