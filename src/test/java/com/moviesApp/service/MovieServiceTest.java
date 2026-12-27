@@ -74,4 +74,58 @@ class MovieServiceTest {
         assertEquals("Comedy", paramsSentFor(" Comedy ").get("genre"));
         assertEquals("Drama'; MATCH (n) DETACH DELETE n //", paramsSentFor("Drama'; MATCH (n) DETACH DELETE n //").get("genre"));
     }
+
+    @SuppressWarnings("unchecked")
+    private MovieService serviceWithMovies(Neo4jService neo4j, List<Map<String, Object>> movies) {
+        when(neo4j.queryList(org.mockito.ArgumentMatchers.contains("RETURN m.movieId AS movieId, m.duration"), any(Map.class),
+                any(Function.class))).thenReturn(movies);
+        return new MovieService(neo4j);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void refreshDurationsRepairsOnlyMoviesWithoutARuntime() {
+        Neo4jService neo4j = mock(Neo4jService.class);
+        MovieService service = serviceWithMovies(neo4j, List.of(
+                Map.of("movieId", "tt1", "duration", " mob boss Marsellus Wallace (Ving Rhames)."),
+                Map.of("movieId", "tt2", "duration", "98 min"),
+                Map.of("movieId", "tt3", "duration", " Batman"),
+                Map.of("movieId", "tt4", "duration", "")));
+        List<String> asked = new java.util.ArrayList<>();
+
+        Map<String, Object> result = service.refreshDurations(id -> {
+            asked.add(id);
+            return switch (id) {
+                case "tt1" -> "154 min";
+                case "tt3" -> "N/A";
+                default -> throw new IllegalStateException("OMDb: Incorrect IMDb ID.");
+            };
+        });
+
+        assertEquals(List.of("tt1", "tt3", "tt4"), asked, "a movie that already has a runtime is not asked");
+        assertEquals(4, result.get("checked"));
+        assertEquals(1, result.get("alreadyValid"));
+        assertEquals(List.of(Map.of("movieId", "tt1", "duration", "154 min")), result.get("updated"));
+        List<Map<String, Object>> failed = (List<Map<String, Object>>) result.get("failed");
+        assertEquals(List.of("tt3", "tt4"), failed.stream().map(f -> f.get("movieId")).toList());
+        verify(neo4j, org.mockito.Mockito.times(1)).querySingle(
+                org.mockito.ArgumentMatchers.contains("SET m.duration"),
+                org.mockito.ArgumentMatchers.eq(Map.of("movieId", "tt1", "duration", "154 min")),
+                any(Function.class));
+    }
+
+    @Test
+    void refreshDurationsLeavesValidDataUntouched() {
+        Neo4jService neo4j = mock(Neo4jService.class);
+        MovieService service = serviceWithMovies(neo4j, List.of(Map.of("movieId", "tt2", "duration", "98 min")));
+
+        Map<String, Object> result = service.refreshDurations(id -> {
+            throw new AssertionError("must not call OMDb");
+        });
+
+        assertEquals(1, result.get("alreadyValid"));
+        assertEquals(List.of(), result.get("updated"));
+        verify(neo4j, org.mockito.Mockito.never()).querySingle(anyString(), any(Map.class), any(Function.class));
+    }
+
 }
