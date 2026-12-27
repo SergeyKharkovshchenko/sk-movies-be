@@ -11,6 +11,24 @@ public class Movie {
     private String movieTitle;
     private String plotSummary;
     private Number averageRating;
+    private java.util.List<String> directors = java.util.List.of();
+    private java.util.List<String> actors = java.util.List.of();
+
+    public java.util.List<String> getDirectors() {
+        return directors;
+    }
+
+    public void setDirectors(java.util.List<String> directors) {
+        this.directors = directors;
+    }
+
+    public java.util.List<String> getActors() {
+        return actors;
+    }
+
+    public void setActors(java.util.List<String> actors) {
+        this.actors = actors;
+    }
 
     public String getId() {
         return id;
