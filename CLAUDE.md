@@ -48,7 +48,7 @@ src/main/java/com/moviesApp/
 ## Key External Integrations
 
 - **Neo4j AuraDB**: Graph store. Bolt protocol. Env vars: `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
-- **Jina AI** (`https://api.jina.ai/v1/embeddings`): Generates 1024-dimension text embeddings from movie titles/plots. Key currently hardcoded in `UserService` — should be moved to env.
+- **Jina AI** (`https://api.jina.ai/v1/embeddings`): Generates 1024-dimension text embeddings from movie titles/plots. Key comes from the `JINA_API_KEY` env var.
 - **Neo4j GDS**: Used for cosine similarity in `getSimilarUsers()`.
 
 ## Neo4j Graph Relationships
@@ -73,7 +73,7 @@ NEO4J_USER
 NEO4J_PASSWORD
 MONGODB_URI          # configured but unused
 MONGODB_DATABASE
-JINA_API_KEY         # currently hardcoded in UserService — move to env
+JINA_API_KEY         # Jina embeddings (UserService, KnowledgeService, posters); required
 TRIPLY_TOKEN         # optional; enables TriplyDB mirror of knowledge graphs (TriplyService)
 TRIPLY_ACCOUNT       # default Kharkovchenko
 TRIPLY_DATASET       # default sk-knowledge (auto-created, one named graph per knowledge-base label)
@@ -100,7 +100,6 @@ Env: `KG_BUILD_EXTRACT_CONCURRENCY` (default 2, keep small: Hikari pool and Neo4
 
 ## Known Issues / Tech Debt
 
-- Jina API key hardcoded in `UserService.java` (lines ~202, ~320, ~434)
 - `getAllComments` has a hardcoded movie ID (`tt0110912`)
 - MongoDB dependency is configured but not used
 - Three versions of embedding endpoints exist (`Safe`, `Safe2`, `Safe3`) — cleanup pending

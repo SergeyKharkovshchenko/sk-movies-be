@@ -23,6 +23,10 @@ public class UserService {
 
         private final Neo4jService neo4j;
 
+        // Not imported: Value would clash with org.neo4j.driver.Value above.
+        @org.springframework.beans.factory.annotation.Value("${JINA_API_KEY}")
+        private String jinaApiKey;
+
         public UserService(Neo4jService neo4j) {
                 this.neo4j = neo4j;
         }
@@ -99,7 +103,7 @@ public class UserService {
 
         // public List<Map<String, Object>> ollamaTest() throws Exception {
         // String apiKey =
-        // "jina_e18883450d33421f91cf8dddbf1e8d3caglHJmF96YdIHKQ8YayusXtyfmOA"; // ←
+        // (key now comes from JINA_API_KEY)
         // REPLACE with real key
         // // from jina.ai dashboard!
 
@@ -199,7 +203,7 @@ public class UserService {
                                                         "userId", r.get("userId").asString(),
                                                         "topMovies", r.get("topMovies").asList()));
 
-                        String apiKey = "jina_e18883450d33421f91cf8dddbf1e8d3caglHJmF96YdIHKQ8YayusXtyfmOA";
+                        String apiKey = jinaApiKey;
 
                         HttpClient client = HttpClient.newHttpClient();
 
@@ -317,7 +321,7 @@ public class UserService {
                                                         "userId", r.get("userId").asString(),
                                                         "topMovies", r.get("topMovies").asList()));
 
-                        String apiKey = "jina_e18883450d33421f91cf8dddbf1e8d3caglHJmF96YdIHKQ8YayusXtyfmOA";
+                        String apiKey = jinaApiKey;
                         HttpClient client = HttpClient.newHttpClient();
 
                         List<Map<String, Object>> results = new ArrayList<>();
@@ -431,7 +435,7 @@ public class UserService {
                 System.out.println(
                                 "Processing user: " + userId + " with " + topMovies.size() + " movies");
 
-                String apiKey = "jina_e18883450d33421f91cf8dddbf1e8d3caglHJmF96YdIHKQ8YayusXtyfmOA";
+                String apiKey = jinaApiKey;
                 HttpClient client = HttpClient.newHttpClient();
 
                 List<List<Double>> allMovieEmbeddings = new ArrayList<>();
