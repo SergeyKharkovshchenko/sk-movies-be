@@ -19,8 +19,10 @@ public class CommentsService {
     }
 
     public List<Comment> getCommentsByMovieId(String movieId) {
-        String query = "MATCH (m:Movie {movieId: $movieId})-[:MOVIES]->(rv:Review)<-[r1]-(ur:UserReview) "
-                + "RETURN rv, m, ur LIMIT 20";
+        // The reviewer comes from the Review -> User link every review has (a made-up test_user has no
+        // UserReview junction node, so going through that one would leave its reviews out).
+        String query = "MATCH (m:Movie {movieId: $movieId})<-[:MOVIES]-(rv:Review)-[:`USERS_NEO4J.CSV`]->(u:User) "
+                + "RETURN rv, m, u.userId AS userId ORDER BY userId LIMIT 20";
 
         return neo4j.queryList(
                 query,
@@ -28,10 +30,9 @@ public class CommentsService {
                 r -> {
                     Node commentNode = r.get("rv").asNode();
                     Node movieNode = r.get("m").asNode();
-                    Node userReviewNode = r.get("ur").asNode();
                     Comment comment = new Comment();
                     comment.setId(commentNode.get("reviewId").asString());
-                    comment.setUserId(userReviewNode.get(":START_ID(User)").asString());
+                    comment.setUserId(r.get("userId").asString());
                     // comment.setMovieId(commentNode.get("Movie_id").asString());
                     comment.setMovieTitle(movieNode.get("movieTitle").asString());
                     comment.setIsSpoiler(commentNode.get("isSpoiler").asBoolean());
