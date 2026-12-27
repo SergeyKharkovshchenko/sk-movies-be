@@ -48,6 +48,7 @@ public class JinaEmbeddingProvider implements EmbeddingProvider {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> parsed = objectMapper.readValue(response.body(), Map.class);
+        JinaUsage.record("knowledge", MODEL, texts.size(), parsed);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> data = (List<Map<String, Object>>) parsed.get("data");
 
