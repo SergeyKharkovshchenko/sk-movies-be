@@ -8,6 +8,8 @@ import java.util.Map;
 import org.neo4j.driver.Value;
 import org.neo4j.driver.types.Node;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import com.moviesApp.entities.User;
@@ -185,6 +187,7 @@ public class UserService {
         // return value;
         // }
 
+        @CacheEvict(value = "similarityExplain", allEntries = true)
         public List<Map<String, Object>> createRatingsEmbeddingSafe() throws Exception {
 
                 try {
@@ -305,6 +308,7 @@ public class UserService {
                 }
         }
 
+        @CacheEvict(value = "similarityExplain", allEntries = true)
         public List<Map<String, Object>> createRatingsEmbeddingSafe2() throws Exception {
                 try {
                         // Get top 10 movies for user first
@@ -481,6 +485,7 @@ public class UserService {
                 return allMovieEmbeddings;
         }
 
+        @CacheEvict(value = "similarityExplain", allEntries = true)
         public List<Map<String, Object>> createRatingsEmbeddingSafe3(String userId) throws Exception {
 
                 try {
@@ -557,6 +562,7 @@ public class UserService {
          * movies each profile was built from (the same selection the embedding step uses), with what they
          * share. Returns null when either user has no embedding.
          */
+        @Cacheable(value = "similarityExplain", key = "#userId + '|' + #otherUserId", unless = "#result == null")
         public Map<String, Object> explainSimilarity(String userId, String otherUserId) {
                 Map<String, Object> pair = neo4j.querySingle("""
                                 MATCH (a:User {userId: $a})-[:HAS_PROFILE_EMBED]->(ap:UserProfileEmbedding),
