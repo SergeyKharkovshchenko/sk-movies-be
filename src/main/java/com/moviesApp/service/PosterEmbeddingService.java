@@ -152,6 +152,7 @@ public class PosterEmbeddingService {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> result = objectMapper.readValue(response.body(), Map.class);
+        com.moviesApp.rag.JinaUsage.record("poster", "jina-clip-v2", 1, result);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> data = (List<Map<String, Object>>) result.get("data");
         @SuppressWarnings("unchecked")

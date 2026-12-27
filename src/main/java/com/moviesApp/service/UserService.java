@@ -265,6 +265,7 @@ public class UserService {
 
                                         Map<String, Object> result = new ObjectMapper().readValue(response.body(),
                                                         Map.class);
+                                        com.moviesApp.rag.JinaUsage.record("user-profile", "jina-embeddings-v5-text-small", 1, result);
                                         @SuppressWarnings("unchecked")
                                         List<Map<String, Object>> data = (List<Map<String, Object>>) result.get("data");
                                         @SuppressWarnings("unchecked")
@@ -384,6 +385,7 @@ public class UserService {
 
                                         Map<String, Object> result = new ObjectMapper().readValue(response.body(),
                                                         Map.class);
+                                        com.moviesApp.rag.JinaUsage.record("user-profile", "jina-embeddings-v5-text-small", 1, result);
                                         @SuppressWarnings("unchecked")
                                         List<Map<String, Object>> data = (List<Map<String, Object>>) result.get("data");
                                         @SuppressWarnings("unchecked")
@@ -485,6 +487,7 @@ public class UserService {
 
                         Map<String, Object> result = new ObjectMapper().readValue(response.body(),
                                         Map.class);
+                        com.moviesApp.rag.JinaUsage.record("user-profile", "jina-embeddings-v5-text-small", 1, result);
                         @SuppressWarnings("unchecked")
                         List<Map<String, Object>> data = (List<Map<String, Object>>) result.get("data");
                         @SuppressWarnings("unchecked")
