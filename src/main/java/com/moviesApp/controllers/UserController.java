@@ -97,6 +97,15 @@ public class UserController {
         }
     }
 
+    @GetMapping("/users/{userId}/embedding-status")
+    public ResponseEntity<Map<String, Object>> embeddingStatus(@PathVariable String userId) {
+        try {
+            return ResponseEntity.ok(Map.of("userId", userId, "hasEmbedding", userService.hasProfileEmbedding(userId)));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", String.valueOf(e.getMessage()), "userId", userId));
+        }
+    }
+
     @GetMapping("/similar")
     public ResponseEntity<List<Map<String, Object>>> getSimilarUsers(
             @RequestParam String userId,
