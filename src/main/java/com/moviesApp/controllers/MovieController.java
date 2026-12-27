@@ -21,9 +21,15 @@ public class MovieController {
 
     @GetMapping("/getAllMovies")
     public ResponseEntity<Iterable<Movie>> getAllMovies(
-            @RequestParam(defaultValue = "" + MovieService.DEFAULT_LIMIT) int limit) {
-        Iterable<Movie> movies = movieService.getAllMovies(limit);
+            @RequestParam(defaultValue = "" + MovieService.DEFAULT_LIMIT) int limit,
+            @RequestParam(required = false) String genre) {
+        Iterable<Movie> movies = movieService.getAllMovies(limit, genre);
         return ResponseEntity.ok(movies);
+    }
+
+    @GetMapping("/movies/genres")
+    public ResponseEntity<Iterable<Map<String, Object>>> genres() {
+        return ResponseEntity.ok(movieService.getGenres());
     }
 
     @GetMapping("/movies/recommended")
