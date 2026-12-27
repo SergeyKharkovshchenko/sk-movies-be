@@ -53,15 +53,39 @@ public class MovieService {
                 Map.of("movieIds", movieIds, "minReviews", MIN_REVIEWS_TO_RECOMMEND), r -> r.asMap());
     }
 
+    /** Genres of the reviewed movies with how many movies have each, most common first. */
+    public List<Map<String, Object>> getGenres() {
+        String query = "MATCH (m:Movie)<-[:REVIEWED_FROM_CSV]-(u:UserReview) " +
+                "WHERE u.rating IS NOT NULL " +
+                "WITH DISTINCT m " +
+                "MATCH (m)-[:MOVIES]->(:MovieGenre)-[:GENRES]->(g:Genre) " +
+                "RETURN g.genreName AS genre, count(DISTINCT m) AS movies " +
+                "ORDER BY movies DESC, genre";
+
+        return neo4j.queryList(query, Map.of(), r -> Map.of(
+                "genre", r.get("genre").asString(),
+                "movies", r.get("movies").asLong()));
+    }
+
     /** Returns up to {@code limit} movies; the limit is clamped to 1..{@link #MAX_LIMIT}. */
     public List<Movie> getAllMovies(int limit) {
+        return getAllMovies(limit, null);
+    }
+
+    /**
+     * Like {@link #getAllMovies(int)}, but only movies that have the genre {@code genre}. A null, blank
+     * or "all" genre means no filter. The filter runs in the query, before the limit.
+     */
+    public List<Movie> getAllMovies(int limit, String genre) {
         int effectiveLimit = Math.max(1, Math.min(limit, MAX_LIMIT));
+        String genreFilter = genre == null || genre.isBlank() || genre.equalsIgnoreCase("all") ? "" : genre.trim();
 
         String query = "MATCH (m:Movie)<-[:REVIEWED_FROM_CSV]-(u:UserReview) " +
                 "WHERE u.rating IS NOT NULL " +
                 "WITH DISTINCT m " +
                 "MATCH (m:Movie)-[MOVIES]->(mg:MovieGenre)-[GENRES]->(g:Genre) " +
                 "WITH m, collect(g) AS genres " +
+                "WHERE $genre = '' OR any(x IN genres WHERE toLower(x.genreName) = toLower($genre)) " +
                 "MATCH (m:Movie)<-[:MOVIES]-(r:Review)" +
                 "WITH avg(r.rating) AS averageRating, m, genres " +
                 "RETURN m, genres[0] AS g0, genres[1] AS g1, genres[2] AS g2, averageRating " +
@@ -69,7 +93,7 @@ public class MovieService {
 
         return neo4j.queryList(
                 query,
-                Map.of("limit", effectiveLimit),
+                Map.of("limit", effectiveLimit, "genre", genreFilter),
                 r -> {
                     Node movieNode = r.get("m").asNode();
                     Node genre0 = r.get("g0").isNull() ? null : r.get("g0").asNode();

@@ -46,4 +46,32 @@ class MovieServiceTest {
         assertEquals(1, limitSent(s -> s.getAllMovies(0)));
         assertEquals(1, limitSent(s -> s.getAllMovies(-5)));
     }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> paramsSentFor(String genre) {
+        Neo4jService neo4j = mock(Neo4jService.class);
+        when(neo4j.queryList(anyString(), any(Map.class), any(Function.class))).thenReturn(List.of());
+        new MovieService(neo4j).getAllMovies(20, genre);
+
+        ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, Object>> params = ArgumentCaptor.forClass(Map.class);
+        verify(neo4j).queryList(query.capture(), params.capture(), any(Function.class));
+        assertTrue(query.getValue().contains("$genre"), "genre must be a query parameter, never concatenated");
+        assertTrue(query.getValue().endsWith("LIMIT $limit"));
+        return params.getValue();
+    }
+
+    @Test
+    void noGenreMeansNoFilter() {
+        assertEquals("", paramsSentFor(null).get("genre"));
+        assertEquals("", paramsSentFor("  ").get("genre"));
+        assertEquals("", paramsSentFor("all").get("genre"));
+        assertEquals("", paramsSentFor("ALL").get("genre"));
+    }
+
+    @Test
+    void genreIsPassedAsTrimmedParameter() {
+        assertEquals("Comedy", paramsSentFor(" Comedy ").get("genre"));
+        assertEquals("Drama'; MATCH (n) DETACH DELETE n //", paramsSentFor("Drama'; MATCH (n) DETACH DELETE n //").get("genre"));
+    }
 }
