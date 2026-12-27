@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +36,12 @@ public class MovieController {
     @GetMapping("/movies/recommended")
     public ResponseEntity<Iterable<Map<String, Object>>> recommendedMovies(@RequestParam List<String> movieIds) {
         return ResponseEntity.ok(movieService.recommendByGenre(movieIds));
+    }
+
+    /** Repairs movie durations that hold plot text instead of a runtime, using OMDb. Safe to repeat. */
+    @PostMapping("/movies/durations/refresh")
+    public ResponseEntity<Map<String, Object>> refreshDurations() {
+        return ResponseEntity.ok(movieService.refreshDurations());
     }
 
     @GetMapping("/movies/search")
