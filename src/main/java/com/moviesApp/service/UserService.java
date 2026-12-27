@@ -578,7 +578,9 @@ public class UserService {
          * movies each profile was built from (the same selection the embedding step uses), with what they
          * share. Returns null when either user has no embedding.
          */
-        @Cacheable(value = "similarityExplain", key = "#userId + '|' + #otherUserId", unless = "#result == null")
+        // The key prefix is the shape version: bump it when the result gets new fields, so entries cached
+        // in Postgres by an older build are not served.
+        @Cacheable(value = "similarityExplain", key = "'v2|' + #userId + '|' + #otherUserId", unless = "#result == null")
         public Map<String, Object> explainSimilarity(String userId, String otherUserId) {
                 Map<String, Object> pair = neo4j.querySingle("""
                                 MATCH (a:User {userId: $a})-[:HAS_PROFILE_EMBED]->(ap:UserProfileEmbedding),
@@ -605,6 +607,9 @@ public class UserService {
                 result.put("otherMovies", theirs);
                 result.put("sharedMovies", SimilarityExplainer.sharedMovies(mine, theirs));
                 result.put("sharedGenres", SimilarityExplainer.sharedGenres(mine, theirs));
+                Map<String, Map<String, Integer>> ratings = ratingsByUser(List.of(userId, otherUserId));
+                result.putAll(RatingMatch.compare(ratings.getOrDefault(userId, Map.of()),
+                                ratings.getOrDefault(otherUserId, Map.of())));
                 return result;
         }
 
@@ -637,6 +642,19 @@ public class UserService {
                         result.add(row);
                 }
                 return result;
+        }
+
+        /** Every rating of the given users: userId to (movieId to rating). */
+        private Map<String, Map<String, Integer>> ratingsByUser(List<String> userIds) {
+                Map<String, Map<String, Integer>> byUser = new java.util.HashMap<>();
+                neo4j.queryList("""
+                                MATCH (m:Movie)<-[REVIEWED_FROM_CSV]-(rv:Review)-[:`USERS_NEO4J.CSV`]->(u:User)
+                                WHERE u.userId IN $userIds AND rv.rating IS NOT NULL
+                                RETURN u.userId AS userId, m.movieId AS movieId, rv.rating AS rating
+                                """, Map.of("userIds", userIds),
+                                r -> byUser.computeIfAbsent(r.get("userId").asString(), k -> new java.util.HashMap<>())
+                                                .put(r.get("movieId").asString(), r.get("rating").asInt()));
+                return byUser;
         }
 
         public List<Map<String, Object>> getSimilarUsers(String targetUserId, int limit) {
@@ -679,11 +697,33 @@ public class UserService {
                                 "targetUserId", targetUserId,
                                 "limit", limit);
 
-                return neo4j.queryList(cypher, params,
+                List<Map<String, Object>> similar = neo4j.queryList(cypher, params,
                                 r -> Map.of(
                                                 "userId", r.get("userId").asString(),
                                                 "similarity", r.get("similarity").asDouble(),
                                                 "rank", r.get("rank").asLong()));
+                return withRatingMatch(targetUserId, similar);
+        }
+
+        /** Adds the direct rating comparison (sharedMovieCount, avgRatingGap, ratingMatch) to each row. */
+        private List<Map<String, Object>> withRatingMatch(String targetUserId, List<Map<String, Object>> similar) {
+                if (similar.isEmpty()) {
+                        return similar;
+                }
+                List<String> ids = new ArrayList<>();
+                ids.add(targetUserId);
+                similar.forEach(row -> ids.add((String) row.get("userId")));
+                Map<String, Map<String, Integer>> ratings = ratingsByUser(ids);
+                Map<String, Integer> mine = ratings.getOrDefault(targetUserId, Map.of());
+
+                List<Map<String, Object>> result = new ArrayList<>();
+                for (Map<String, Object> row : similar) {
+                        Map<String, Object> merged = new java.util.LinkedHashMap<>(row);
+                        merged.putAll(RatingMatch.compare(mine,
+                                        ratings.getOrDefault((String) row.get("userId"), Map.of())));
+                        result.add(merged);
+                }
+                return result;
         }
 
 }
