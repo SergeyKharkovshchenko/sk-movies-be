@@ -25,7 +25,7 @@ class MovieServiceTest {
 
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> params = ArgumentCaptor.forClass(Map.class);
-        verify(neo4j).queryList(query.capture(), params.capture(), any(Function.class));
+        verify(neo4j, org.mockito.Mockito.atLeastOnce()).queryList(query.capture(), params.capture(), any(Function.class));
         assertTrue(query.getValue().endsWith("LIMIT $limit"), "limit must be a query parameter");
         return ((Number) params.getValue().get("limit")).intValue();
     }
@@ -55,7 +55,7 @@ class MovieServiceTest {
 
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> params = ArgumentCaptor.forClass(Map.class);
-        verify(neo4j).queryList(query.capture(), params.capture(), any(Function.class));
+        verify(neo4j, org.mockito.Mockito.atLeastOnce()).queryList(query.capture(), params.capture(), any(Function.class));
         assertTrue(query.getValue().contains("$genre"), "genre must be a query parameter, never concatenated");
         assertTrue(query.getValue().endsWith("LIMIT $limit"));
         return params.getValue();
@@ -128,4 +128,11 @@ class MovieServiceTest {
         verify(neo4j, org.mockito.Mockito.never()).querySingle(anyString(), any(Map.class), any(Function.class));
     }
 
+    @Test
+    void titleKeyMatchesAMovieTitleWithItsImportSlug() {
+        assertEquals(MovieService.titleKey("The Godfather Part II"), MovieService.titleKey("The_Godfather:_Part_II"));
+        assertEquals(MovieService.titleKey("Il buono, il brutto, il cattivo"),
+                MovieService.titleKey("Il_buono,_il_brutto,_il_cattivo"));
+        assertEquals("", MovieService.titleKey(null));
+    }
 }

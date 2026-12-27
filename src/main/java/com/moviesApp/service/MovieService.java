@@ -106,6 +106,9 @@ public class MovieService {
                 "RETURN m, genres[0] AS g0, genres[1] AS g1, genres[2] AS g2, averageRating " +
                 "LIMIT $limit";
 
+        Map<String, List<String>> directors = peopleByMovie("MovieDirector", "DIRECTORS", "Director", "directorName");
+        Map<String, List<String>> actors = peopleByMovie("MovieActor", "ACTORS", "Actor", "actorName");
+
         return neo4j.queryList(
                 query,
                 Map.of("limit", effectiveLimit, "genre", genreFilter),
@@ -123,14 +126,41 @@ public class MovieService {
                         movie.setGenre1(genre1.get("genreName").asString());
                     }
                     if (genre2 != null) {
-                        movie.setGenre1(genre2.get("genreName").asString());
+                        movie.setGenre2(genre2.get("genreName").asString());
                     }
                     movie.setMovieId(movieNode.get("movieId").asString());
                     movie.setMovieTitle(movieNode.get("movieTitle").asString());
                     movie.setPlotSummary(movieNode.get("plotSummary").asString());
                     movie.setAverageRating(avRating);
+                    String key = titleKey(movie.getMovieTitle());
+                    movie.setDirectors(directors.getOrDefault(key, List.of()));
+                    movie.setActors(actors.getOrDefault(key, List.of()));
                     return movie;
                 });
+    }
+
+    /**
+     * Directors or actors per movie. The import linked them to movies by a title slug ("The_Godfather:_Part_II"),
+     * not by movie id, so the result is keyed by {@link #titleKey(String)}, which ignores case and punctuation.
+     */
+    private Map<String, List<String>> peopleByMovie(String junction, String relation, String person, String nameProperty) {
+        String query = "MATCH (j:" + junction + ")-[:" + relation + "]->(p:" + person + ") " +
+                "RETURN j.`:START_ID(Movie)` AS slug, p." + nameProperty + " AS name ORDER BY name";
+        Map<String, List<String>> byMovie = new LinkedHashMap<>();
+        neo4j.queryList(query, Map.of(), r -> {
+            String slug = r.get("slug").asString(null);
+            String name = r.get("name").asString(null);
+            if (slug != null && name != null) {
+                byMovie.computeIfAbsent(titleKey(slug), k -> new ArrayList<>()).add(name.replace('_', ' ').strip());
+            }
+            return name;
+        });
+        return byMovie;
+    }
+
+    /** A title or title slug reduced to its lower-case letters and digits, so both spellings compare equal. */
+    static String titleKey(String title) {
+        return title == null ? "" : title.toLowerCase().replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     /**
