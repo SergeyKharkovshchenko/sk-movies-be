@@ -25,12 +25,14 @@ import com.moviesApp.entities.User;
 class TestUserServiceTest {
 
     private Neo4jService neo4j;
+    private ReviewSimilarityService similarity;
     private TestUserService service;
 
     @BeforeEach
     void setUp() {
         neo4j = mock(Neo4jService.class);
-        service = new TestUserService(neo4j);
+        similarity = mock(ReviewSimilarityService.class);
+        service = new TestUserService(neo4j, similarity);
     }
 
     private static List<Map<String, Object>> oneReview() {
@@ -120,7 +122,7 @@ class TestUserServiceTest {
 
     @Test
     void theUserListAlwaysIncludesTheTestUser() {
-        UserService users = new UserService(neo4j);
+        UserService users = new UserService(neo4j, similarity);
         User top = new User();
         top.setUserId("ur1");
         top.setNumberOfReviews(14);
@@ -133,5 +135,33 @@ class TestUserServiceTest {
         var list = users.getAllUsers();
 
         assertEquals(List.of("ur1", "test_user"), list.stream().map(User::getUserId).toList());
+    }
+
+    @Test
+    void createEmbedsTheNewReviewsAndReportsIt() throws Exception {
+        when(neo4j.exists(anyString(), any(Map.class))).thenReturn(false);
+        when(neo4j.querySingle(anyString(), any(Map.class), any(Function.class)))
+                .thenReturn(1L) // known movies
+                .thenReturn(0L) // deleted
+                .thenReturn(1L); // created
+
+        Map<String, Object> result = service.create(oneReview());
+
+        verify(similarity).embedUser("test_user");
+        assertEquals(true, result.get("embedded"));
+    }
+
+    @Test
+    void aFailedEmbeddingKeepsTheUserAndSaysWhy() throws Exception {
+        when(neo4j.exists(anyString(), any(Map.class))).thenReturn(false);
+        when(neo4j.querySingle(anyString(), any(Map.class), any(Function.class)))
+                .thenReturn(1L).thenReturn(0L).thenReturn(1L);
+        when(similarity.embedUser("test_user")).thenThrow(new IllegalStateException("Jina failed 402"));
+
+        Map<String, Object> result = service.create(oneReview());
+
+        assertEquals(1L, result.get("reviews"));
+        assertEquals(false, result.get("embedded"));
+        assertTrue(String.valueOf(result.get("embeddingError")).contains("402"));
     }
 }

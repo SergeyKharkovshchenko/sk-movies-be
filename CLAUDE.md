@@ -28,7 +28,8 @@ src/main/java/com/moviesApp/
 |---------|---------------|
 | `Neo4jService` | Generic Cypher query abstraction (`queryList`, `querySingle`, `exists`) |
 | `MovieService` | Movie listing with aggregated ratings/genres |
-| `UserService` | User listing, embedding generation, similarity search |
+| `UserService` | User listing, similarity search and explanation |
+| `ReviewSimilarityService` | Review-summary embeddings and user similarity |
 | `CommentsService` | CRUD for reviews by movie or user |
 
 ## REST Endpoints
@@ -40,30 +41,31 @@ src/main/java/com/moviesApp/
 | GET | `/getAllComments` | Comments for hardcoded movie `tt0110912` |
 | GET | `/comments/movie/{movieId}` | Comments for a movie |
 | GET | `/comments/user/{userId}` | Comments by a user |
-| POST | `/createRatingsEmbedding` | Generate per-movie embeddings (v1) |
-| POST | `/createRatingsEmbedding2` | Average embedding across movies (v2) |
-| POST | `/createRatingsEmbedding3` | Refactored v3 (extracted helpers) |
+| POST | `/createRatingsEmbedding3` | Embed one user's review summaries |
 | GET | `/similar` | Find similar users via cosine similarity |
 
 ## Key External Integrations
 
 - **Neo4j AuraDB**: Graph store. Bolt protocol. Env vars: `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 - **Jina AI** (`https://api.jina.ai/v1/embeddings`): Generates 1024-dimension text embeddings from movie titles/plots. Key comes from the `JINA_API_KEY` env var.
-- **Neo4j GDS**: Used for cosine similarity in `getSimilarUsers()`.
 
 ## Neo4j Graph Relationships
 
 - `REVIEWED_FROM_CSV` — user reviewed a movie
-- `HAS_PROFILE_EMBED` — user node has a profile embedding
-- `HAS_MOVIE_EMBED` — user node has per-movie embeddings
 
-## Embedding Pipeline (UserService)
+## Embedding Pipeline (review summaries)
 
-1. Fetch user's top 9 rated movies (`fetchUserTopMovies`)
-2. Call Jina API to embed movie titles/plots (`generateMovieEmbeddings`)
-3. Average all embeddings into a single 1024-dim vector (`computeAverageEmbedding`)
-4. Store on user node in Neo4j
-5. Query similar users via GDS cosine similarity (`getSimilarUsers`)
+The graph holds 10 users x 10 movies (every user reviewed every movie) plus the made-up `test_user`.
+Similarity depends only on what a user wrote about each movie, never on the user name.
+
+1. `ReviewText.forReview` builds "Title: summary (opinion)"; the opinion word comes from the rating.
+2. `ReviewSimilarityService.embedUser` embeds those texts and the bare titles in one Jina request and stores
+   `summaryEmbedding` (review vector minus title vector) and `embeddedText` on each Review node.
+3. User similarity = mean of the per-movie cosine over the shared movies (`SummarySimilarity`).
+4. `GET /similar` ranks users, `GET /similar/explain` returns `sharedMovies` with summaries and per-movie cosine
+   (cached in Postgres `kg_cache`, key prefix `v3|`). `RatingMatch` adds the rating-based score.
+5. `POST /createRatingsEmbedding3?userId=` (re)builds one user; `test_user` creation embeds automatically.
+6. Jina token use is logged per feature (`JinaUsage`, feature `review-summary`).
 
 ## Environment Variables
 
@@ -73,7 +75,7 @@ NEO4J_USER
 NEO4J_PASSWORD
 MONGODB_URI          # configured but unused
 MONGODB_DATABASE
-JINA_API_KEY         # Jina embeddings (UserService, KnowledgeService, posters); required
+JINA_API_KEY         # Jina embeddings (review summaries, KnowledgeService, posters); required
 TRIPLY_TOKEN         # optional; enables TriplyDB mirror of knowledge graphs (TriplyService)
 TRIPLY_ACCOUNT       # default Kharkovchenko
 TRIPLY_DATASET       # default sk-knowledge (auto-created, one named graph per knowledge-base label)
@@ -102,7 +104,6 @@ Env: `KG_BUILD_EXTRACT_CONCURRENCY` (default 2, keep small: Hikari pool and Neo4
 
 - `getAllComments` has a hardcoded movie ID (`tt0110912`)
 - MongoDB dependency is configured but not used
-- Three versions of embedding endpoints exist (`Safe`, `Safe2`, `Safe3`) — cleanup pending
 
 ## CORS
 

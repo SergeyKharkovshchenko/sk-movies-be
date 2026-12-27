@@ -244,7 +244,10 @@ public class KnowledgeController {
     @GetMapping("/knowledge/labels")
     public ResponseEntity<List<String>> labels() {
         try {
-            return ResponseEntity.ok(knowledgeService.labels());
+            List<String> labels = new ArrayList<>(knowledgeService.labels());
+            // The live movie graph (no copy), served by MovieGraphKnowledgeController.
+            if (!labels.contains("movies")) labels.add("movies");
+            return ResponseEntity.ok(labels);
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }

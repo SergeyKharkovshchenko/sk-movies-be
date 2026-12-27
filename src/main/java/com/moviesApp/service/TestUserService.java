@@ -21,9 +21,11 @@ public class TestUserService {
     private static final DateTimeFormatter REVIEW_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final Neo4jService neo4j;
+    private final ReviewSimilarityService similarity;
 
-    public TestUserService(Neo4jService neo4j) {
+    public TestUserService(Neo4jService neo4j, ReviewSimilarityService similarity) {
         this.neo4j = neo4j;
+        this.similarity = similarity;
     }
 
     /** The ten movies with the most reviews (the test user's own reviews do not count). */
@@ -62,7 +64,9 @@ public class TestUserService {
     }
 
     /**
-     * Stores the test user and their reviews, replacing any earlier version.
+     * Stores the test user and their reviews, replacing any earlier version, and embeds the reviews so the
+     * user can be compared with the others at once. A failed embedding (Jina down, no credit) does not undo
+     * the user: the answer says {@code embedded: false} with the reason, and the page can retry.
      *
      * @throws IllegalArgumentException for invalid input, an unknown movie, or when a real user already
      *                                  has the id {@code test_user}
@@ -100,19 +104,27 @@ public class TestUserService {
                 "userId", TestUserRules.TEST_USER_ID,
                 "reviews", reviews,
                 "date", LocalDate.now().format(REVIEW_DATE)), r -> r.get("created").asLong());
-        return Map.of("userId", TestUserRules.TEST_USER_ID, "reviews", created == null ? 0L : created);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("userId", TestUserRules.TEST_USER_ID);
+        result.put("reviews", created == null ? 0L : created);
+        try {
+            similarity.embedUser(TestUserRules.TEST_USER_ID);
+            result.put("embedded", true);
+        } catch (Exception e) {
+            result.put("embedded", false);
+            result.put("embeddingError", String.valueOf(e.getMessage()));
+        }
+        return result;
     }
 
-    /** Removes the test user, their reviews and their embedding. Real users are never touched. */
+    /** Removes the test user and their reviews (the vectors live on the reviews). Real users are never touched. */
     @CacheEvict(value = "similarityExplain", allEntries = true)
     public Map<String, Object> delete() {
         Long deleted = neo4j.querySingle("""
                 MATCH (u:User {userId: $userId, testUser: true})
                 OPTIONAL MATCH (u)<-[:%s]-(r:Review {testUser: true})
-                OPTIONAL MATCH (u)-[:HAS_PROFILE_EMBED]->(e:UserProfileEmbedding)
-                WITH u, collect(DISTINCT r) AS reviews, collect(DISTINCT e) AS embeddings
+                WITH u, collect(DISTINCT r) AS reviews
                 FOREACH (x IN reviews | DETACH DELETE x)
-                FOREACH (x IN embeddings | DETACH DELETE x)
                 DETACH DELETE u
                 RETURN size(reviews) AS deleted
                 """.formatted(REVIEW_USER_REL), Map.of("userId", TestUserRules.TEST_USER_ID),
@@ -121,15 +133,15 @@ public class TestUserService {
     }
 
     /**
-     * The users who reviewed most of the given movies, with their rating of each, so the test user's
-     * ratings can be chosen to resemble one of them. Test users are left out.
+     * The users who reviewed most of the given movies, with their rating and review summary of each, so the
+     * test user's ratings can be chosen to resemble one of them. Test users are left out.
      */
     public List<Map<String, Object>> topUsers(List<String> movieIds, int limit) {
         int effectiveLimit = Math.max(1, Math.min(limit, 50));
         return neo4j.queryList("""
                 MATCH (u:User)<-[:%s]-(r:Review)-[:MOVIES]->(m:Movie)
                 WHERE m.movieId IN $movieIds AND coalesce(r.testUser, false) = false
-                WITH u, collect({movieId: m.movieId, rating: r.rating}) AS ratings
+                WITH u, collect({movieId: m.movieId, rating: r.rating, summary: coalesce(r.reviewSummary, '')}) AS ratings
                 ORDER BY size(ratings) DESC, u.userId
                 LIMIT $limit
                 RETURN u.userId AS userId, ratings
