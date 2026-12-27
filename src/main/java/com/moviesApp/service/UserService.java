@@ -539,6 +539,15 @@ public class UserService {
                 return avg;
         }
 
+        /** True when the user already has a stored profile embedding (needed for similarity search). */
+        public boolean hasProfileEmbedding(String userId) {
+                return neo4j.exists("""
+                                MATCH (:User {userId: $userId})-[:HAS_PROFILE_EMBED]->(up:UserProfileEmbedding)
+                                WHERE up.profileEmbedding IS NOT NULL
+                                RETURN 1 LIMIT 1
+                                """, Map.of("userId", userId));
+        }
+
         public List<Map<String, Object>> getSimilarUsers(String targetUserId, int limit) {
                 // String cypher = """
                 // MATCH (u:User {userId:
