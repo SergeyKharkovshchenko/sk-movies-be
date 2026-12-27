@@ -22,15 +22,12 @@ public class CaffeineConfig {
     // parentChildRelationsCache: 5s TTL, short-lived — Caffeine in-memory is fine
     private static final String PARENT_CACHE_SPEC = "maximumSize=200,expireAfterWrite=5s,recordStats";
 
-    // similarityExplain: result depends only on two stored embeddings and static reviews, so an hour is safe;
-    // entries are also cleared whenever an embedding is (re)created (see UserService)
-    public static final String SIMILARITY_EXPLAIN_CACHE = "similarityExplain";
-    private static final String SIMILARITY_EXPLAIN_SPEC = "maximumSize=500,expireAfterWrite=1h,recordStats";
-
-    // suggestGraph / suggestSections: 24h TTL, persist across restarts — backed by PostgreSQL
+    // suggestGraph / suggestSections / similarityExplain: 24h TTL, persist across restarts — backed by PostgreSQL.
+    // similarityExplain is also cleared whenever a user embedding is (re)created (see UserService).
     private static final Map<String, Duration> POSTGRES_CACHES = Map.of(
             "suggestGraph",    Duration.ofHours(24),
-            "suggestSections", Duration.ofHours(24)
+            "suggestSections", Duration.ofHours(24),
+            "similarityExplain", Duration.ofHours(24)
     );
 
     @Bean
@@ -43,10 +40,6 @@ public class CaffeineConfig {
         com.github.benmanes.caffeine.cache.Cache<Object, Object> nativeCache =
                 Caffeine.from(PARENT_CACHE_SPEC).build();
         caches.add(new CompressedCaffeineCache("parentChildRelationsCache", nativeCache, objectMapper, cacheTypeResolver));
-
-        com.github.benmanes.caffeine.cache.Cache<Object, Object> explainCache =
-                Caffeine.from(SIMILARITY_EXPLAIN_SPEC).build();
-        caches.add(new CompressedCaffeineCache(SIMILARITY_EXPLAIN_CACHE, explainCache, objectMapper, cacheTypeResolver));
 
         // PostgreSQL-backed caches — survive server restarts, cleared via DELETE /knowledge/cache
         for (Map.Entry<String, Duration> entry : POSTGRES_CACHES.entrySet()) {

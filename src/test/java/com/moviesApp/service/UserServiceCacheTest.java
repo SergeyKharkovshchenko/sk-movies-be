@@ -5,14 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
@@ -28,9 +31,13 @@ import org.springframework.context.annotation.Import;
 import com.cache.CaffeineConfig;
 import com.cache.DefaultCacheTypeResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.moviesApp.entities.CachedResponse;
 import com.moviesApp.repositories.CachedResponseRepository;
 
-/** The similarity explanation is cached per user pair and cleared when an embedding changes. */
+/**
+ * The similarity explanation is cached per user pair in the database (cached_response table, faked here
+ * with a map) and cleared when an embedding changes.
+ */
 class UserServiceCacheTest {
 
     @Configuration
@@ -43,7 +50,7 @@ class UserServiceCacheTest {
 
         @Bean
         CachedResponseRepository cachedResponseRepository() {
-            return mock(CachedResponseRepository.class);
+            return fakeRepository(TABLE);
         }
 
         @Bean
@@ -57,6 +64,32 @@ class UserServiceCacheTest {
         }
     }
 
+    /** Stands in for the cached_response table; shared with the test through a static field. */
+    static final Map<String, CachedResponse> TABLE = new HashMap<>();
+
+    private static String rowKey(String cacheName, String keyHash) {
+        return cacheName + "/" + keyHash;
+    }
+
+    @SuppressWarnings("unchecked")
+    static CachedResponseRepository fakeRepository(Map<String, CachedResponse> table) {
+        CachedResponseRepository repository = mock(CachedResponseRepository.class);
+        when(repository.findByCacheNameAndCacheKeyHash(anyString(), anyString())).thenAnswer(call ->
+                Optional.ofNullable(table.get(rowKey(call.getArgument(0), call.getArgument(1)))));
+        when(repository.save(any(CachedResponse.class))).thenAnswer(call -> {
+            CachedResponse row = call.getArgument(0);
+            table.put(rowKey(row.getCacheName(), row.getCacheKeyHash()), row);
+            return row;
+        });
+        doAnswer(call -> {
+            table.keySet().removeIf(key -> key.startsWith(call.getArgument(0) + "/"));
+            return null;
+        }).when(repository).deleteByCacheName(anyString());
+        doAnswer(call -> table.remove(rowKey(call.getArgument(0), call.getArgument(1)))).when(repository)
+                .deleteByCacheNameAndCacheKeyHash(anyString(), anyString());
+        return repository;
+    }
+
     private AnnotationConfigApplicationContext context;
     private Neo4jService neo4j;
     private UserService users;
@@ -64,6 +97,7 @@ class UserServiceCacheTest {
     @SuppressWarnings("unchecked")
     @BeforeEach
     void start() {
+        TABLE.clear();
         context = new AnnotationConfigApplicationContext();
         TestPropertyValues.of("JINA_API_KEY=test").applyTo(context);
         context.register(TestConfig.class);
@@ -123,6 +157,21 @@ class UserServiceCacheTest {
 
         users.explainSimilarity("a", "b");
         verifyPairQueries(2);
+    }
+
+    @Test
+    void theExplanationSurvivesARestartBecauseItLivesInTheDatabase() {
+        users.explainSimilarity("a", "b");
+        assertEquals(1, TABLE.size());
+
+        context.close(); // the "restart": a new application context, but the same table
+        Map<String, CachedResponse> kept = new HashMap<>(TABLE);
+        start();
+        TABLE.putAll(kept);
+
+        var again = users.explainSimilarity("a", "b");
+        assertEquals(0.9, again.get("similarity"));
+        verifyPairQueries(0);
     }
 
     @Test
