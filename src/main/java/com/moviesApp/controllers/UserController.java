@@ -27,68 +27,12 @@ public class UserController {
         return ResponseEntity.ok(users);
     }
 
-    // @GetMapping("/createRatingsEmbedding")
-    // public ResponseEntity<List<Map<String, Object>>> createRatingsEmbedding() {
-    // List<Map<String, Object>> response = userService.createRatingsEmbedding();
-    // return ResponseEntity.ok(response);
-    // }
-
-    // @GetMapping("/ollamaTest")
-    // public ResponseEntity<List<Map<String, Object>>> ollamaTest() {
-    // try {
-    // List<Map<String, Object>> response = userService.ollamaTest();
-    // return ResponseEntity.ok(response);
-    // } catch (Exception e) {
-    // // log.error("Ollama test failed: {}", e.getMessage(), e);
-    // return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-    // .body(List.of(Map.of(
-    // "error", "Embedding API failed: " + e.getMessage(),
-    // "status", "error")));
-    // }
-    // }
-
-    // @GetMapping("/createRatingsEmbedding")
-    // public ResponseEntity<List<Map<String, Object>>> createRatingsEmbedding() {
-    // try {
-    // List<Map<String, Object>> response = userService.createRatingsEmbedding();
-    // return ResponseEntity.ok(response);
-    // } catch (Exception e) {
-    // // log.error("Ollama test failed: {}", e.getMessage(), e);
-    // return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-    // .body(List.of(Map.of(
-    // "error", "Embedding API failed: " + e.getMessage(),
-    // "status", "error")));
-    // }
-    // }
-
-    @PostMapping("/createRatingsEmbedding") // POST, not GET
-    public ResponseEntity<List<Map<String, Object>>> createRatingsEmbeddingSafe() {
-        try {
-            List<Map<String, Object>> result = userService.createRatingsEmbeddingSafe();
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            // log.error("API failed", e);
-            return ResponseEntity.status(500).body(List.of(Map.of("error", e.getMessage())));
-        }
-    }
-
-    @PostMapping("/createRatingsEmbedding2") // POST, not GET
-    public ResponseEntity<List<Map<String, Object>>> createRatingsEmbeddingSafe2() {
-        try {
-            List<Map<String, Object>> result = userService.createRatingsEmbeddingSafe2();
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            // log.error("API failed", e);
-            return ResponseEntity.status(500).body(List.of(Map.of("error", e.getMessage())));
-        }
-    }
-
     @PostMapping("/createRatingsEmbedding3")
     public ResponseEntity<List<Map<String, Object>>> createRatingsEmbeddingSafe3(
             @RequestParam String userId // Add this parameter
     ) {
         try {
-            List<Map<String, Object>> result = userService.createRatingsEmbeddingSafe3(userId);
+            List<Map<String, Object>> result = userService.createUserEmbedding(userId);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             // log.error("API failed", e);
@@ -117,7 +61,7 @@ public class UserController {
     @GetMapping("/users/{userId}/embedding-status")
     public ResponseEntity<Map<String, Object>> embeddingStatus(@PathVariable String userId) {
         try {
-            return ResponseEntity.ok(Map.of("userId", userId, "hasEmbedding", userService.hasProfileEmbedding(userId)));
+            return ResponseEntity.ok(Map.of("userId", userId, "hasEmbedding", userService.hasEmbedding(userId)));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("error", String.valueOf(e.getMessage()), "userId", userId));
         }

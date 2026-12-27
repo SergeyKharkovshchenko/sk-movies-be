@@ -59,8 +59,13 @@ class UserServiceCacheTest {
         }
 
         @Bean
-        UserService userService(Neo4jService neo4j) {
-            return new UserService(neo4j);
+        ReviewSimilarityService reviewSimilarityService() {
+            return mock(ReviewSimilarityService.class);
+        }
+
+        @Bean
+        UserService userService(Neo4jService neo4j, ReviewSimilarityService similarity) {
+            return new UserService(neo4j, similarity);
         }
     }
 
@@ -92,6 +97,7 @@ class UserServiceCacheTest {
 
     private AnnotationConfigApplicationContext context;
     private Neo4jService neo4j;
+    private ReviewSimilarityService similarity;
     private UserService users;
 
     @SuppressWarnings("unchecked")
@@ -104,9 +110,10 @@ class UserServiceCacheTest {
         context.refresh();
         neo4j = context.getBean(Neo4jService.class);
         users = context.getBean(UserService.class);
-        reset(neo4j);
-        when(neo4j.querySingle(anyString(), any(Map.class), any(Function.class)))
-                .thenReturn(Map.of("similarity", 0.9, "dimensions", 1024L));
+        similarity = context.getBean(ReviewSimilarityService.class);
+        reset(neo4j, similarity);
+        when(similarity.explain(anyString(), anyString()))
+                .thenAnswer(call -> Map.of("similarity", 0.9, "dimensions", 1024L));
         when(neo4j.queryList(anyString(), any(Map.class), any(Function.class))).thenReturn(List.of());
     }
 
@@ -115,9 +122,8 @@ class UserServiceCacheTest {
         context.close();
     }
 
-    @SuppressWarnings("unchecked")
     private void verifyPairQueries(int times) {
-        verify(neo4j, times(times)).querySingle(anyString(), any(Map.class), any(Function.class));
+        verify(similarity, times(times)).explain(anyString(), anyString());
     }
 
     @Test
@@ -141,7 +147,7 @@ class UserServiceCacheTest {
     @SuppressWarnings("unchecked")
     @Test
     void aMissingEmbeddingIsNotCached() {
-        when(neo4j.querySingle(anyString(), any(Map.class), any(Function.class))).thenReturn(null);
+        when(similarity.explain(anyString(), anyString())).thenReturn(null);
 
         assertNull(users.explainSimilarity("a", "b"));
         assertNull(users.explainSimilarity("a", "b"));
@@ -153,7 +159,7 @@ class UserServiceCacheTest {
         users.explainSimilarity("a", "b");
         verifyPairQueries(1);
 
-        users.createRatingsEmbeddingSafe3("a"); // fails inside (no movies in the mock) but still counts as a change
+        users.createUserEmbedding("a"); // a new embedding changes the similarities, so the cache is cleared
 
         users.explainSimilarity("a", "b");
         verifyPairQueries(2);
