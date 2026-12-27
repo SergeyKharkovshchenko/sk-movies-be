@@ -2,6 +2,7 @@ package com.moviesApp.service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -40,17 +41,29 @@ public class UserService {
                                 "RETURN u, numReviews " +
                                 "LIMIT 20";
 
-                return neo4j.queryList(
-                                query,
-                                Map.of(),
-                                r -> {
-                                        Node userNode = r.get("u").asNode();
-                                        User user = new User();
-                                        user.setId(userNode.get("id").asString());
-                                        user.setUserId(userNode.get("userId").asString());
-                                        user.setNumberOfReviews(r.get("numReviews").asNumber());
-                                        return user;
-                                });
+                List<User> users = new ArrayList<>(neo4j.queryList(query, Map.of(), UserService::toUser));
+
+                // The test user (see TestUserService) has fewer reviews than the top 20, but is always listed.
+                if (users.stream().noneMatch(u -> TestUserRules.TEST_USER_ID.equals(u.getUserId()))) {
+                        User testUser = neo4j.querySingle(
+                                        "MATCH (u:User {userId: $userId, testUser: true})<-[r:`USERS_NEO4J.CSV`]-(:Review) " +
+                                                        "WITH u, count(r) AS numReviews RETURN u, numReviews",
+                                        Map.of("userId", TestUserRules.TEST_USER_ID), UserService::toUser);
+                        if (testUser != null) {
+                                users.add(testUser);
+                                users.sort(Comparator.comparingInt((User u) -> -u.getNumberOfReviews().intValue()));
+                        }
+                }
+                return users;
+        }
+
+        private static User toUser(org.neo4j.driver.Record r) {
+                Node userNode = r.get("u").asNode();
+                User user = new User();
+                user.setId(userNode.get("id").asString());
+                user.setUserId(userNode.get("userId").asString());
+                user.setNumberOfReviews(r.get("numReviews").asNumber());
+                return user;
         }
 
         // public List<Map<String, Object>> createRatingsEmbedding() {
